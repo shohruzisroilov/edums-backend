@@ -1,6 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
-import { UserRole } from '../../common/enums/user_role.enum';
 
 /**
  * DTOs must be classes, not interfaces: interfaces are erased at compile time,
@@ -20,7 +19,7 @@ export class SuperAdminLoginDto {
   password: string;
 }
 
-export class SuperAdminSummaryDto {
+class SuperAdminSummaryDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
 
@@ -54,5 +53,4 @@ export interface SuperAdminTokenPayload {
   id: string;
   phone_number: string;
   type: 'super_admin';
-  role?: UserRole;
 }

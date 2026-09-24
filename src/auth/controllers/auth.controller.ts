@@ -1,42 +1,130 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { AllowWithoutSubscription } from '../../access/decorators/allow_without_subscription.decorator';
+import { CurrentAccess } from '../../access/decorators/current_access.decorator';
+import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { BEARER_AUTH_NAME } from '../../common/constants';
-import { CurrentUser } from '../../common/decorators/current_user.decorator';
 import { ApiDataResponse, ApiErrorResponses } from '../../common/decorators/api_response.decorator';
+import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
-import { AuthTokenPayload } from '../../common/types/auth.types';
+import { ActorAccess } from '../../common/types/auth.types';
 import { AuthService } from '../services/auth.service';
-import { AuthUserDto, LoginDto, LoginResponseDto } from '../dtos/auth.dto';
+import { RegistrationService } from '../services/registration.service';
+import {
+  AuthUserDto,
+  ChangeOwnPasswordDto,
+  LoginDto,
+  LoginResponseDto,
+  RegisterDto,
+  SendCodeResponseDto,
+  SendRegistrationCodeDto,
+  UpdateOwnProfileDto,
+} from '../dtos/auth.dto';
 
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth_service: AuthService) {}
+  constructor(
+    private readonly auth_service: AuthService,
+    private readonly registration_service: RegistrationService,
+  ) {}
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Xodim logini (owner / administrator / teacher)',
+    summary: 'Foydalanuvchi logini',
     description:
-      'Royxatdan otish endpointi yoq — hisoblarni faqat super admin /api/users orqali yaratadi. ' +
-      'Super adminning ozi /api/super_admin/login dan foydalanadi.',
+      'Royxatdan otish endpointi yoq — hisoblarni users.create ruxsati borlar yaratadi. ' +
+      'Super admin /api/super_admin/login dan foydalanadi.',
   })
   @ApiResponse({ status: 200, description: 'Login muvaffaqiyatli', type: LoginResponseDto })
   @ApiErrorResponses(
     [400, 'Validatsiya xatosi'],
     [401, 'Telefon yoki parol notogri, yoki hisob faol emas'],
+    [403, 'Oquv markaz faol emas'],
   )
   login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
     return this.auth_service.login(dto);
   }
 
+  @Post('register/send-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Royxatdan otish: SMS kod yuborish',
+    description:
+      'Raqam hali royxatdan otmagan bolishi kerak. Kod 5 daqiqa amal qiladi; ' +
+      'qayta yuborish — 60 soniyadan keyin, soatiga 5 martagacha.',
+  })
+  @ApiResponse({ status: 200, type: SendCodeResponseDto })
+  @ApiErrorResponses(
+    [400, 'Validatsiya xatosi'],
+    [409, 'Raqam band'],
+    [429, 'Kod yaqinda yuborilgan'],
+    [503, 'SMS yuborib bolmadi'],
+  )
+  sendCode(@Body() dto: SendRegistrationCodeDto): Promise<SendCodeResponseDto> {
+    return this.registration_service.sendCode(dto.phone_number);
+  }
+
+  @Post('register')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOperation({
+    summary: 'Royxatdan otish (landing page)',
+    description:
+      'Yangi oquv markaz, uning Owner roli va birinchi foydalanuvchisi yaratiladi hamda ' +
+      'bepul sinov muddati (TRIAL_DAYS, standart 7 kun) boshlanadi. Javob — login bilan bir xil.',
+  })
+  @ApiResponse({ status: 201, type: LoginResponseDto })
+  @ApiErrorResponses([400, 'Kod notogri yoki eskirgan'], [409, 'Raqam band'])
+  register(@Body() dto: RegisterDto): Promise<LoginResponseDto> {
+    return this.registration_service.register(dto);
+  }
+
   @Get('me')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @AllowWithoutSubscription()
   @ApiBearerAuth(BEARER_AUTH_NAME)
-  @ApiOperation({ summary: 'Joriy foydalanuvchi profili' })
+  @ApiOperation({
+    summary: 'Joriy foydalanuvchi, rollari va ruxsatlari',
+    description:
+      'permissions — barcha rollardagi ruxsatlar birlashmasi; Owner uchun toliq katalog.',
+  })
   @ApiDataResponse(AuthUserDto)
-  @ApiErrorResponses([401, 'Token yoq yoki yaroqsiz'], [404, 'Hisob topilmadi'])
-  async me(@CurrentUser() user: AuthTokenPayload) {
-    return { success: true, data: await this.auth_service.getProfile(user.id) };
+  @ApiErrorResponses([401, 'Token yoq yoki yaroqsiz'], [403, 'Oquv markaz faol emas'])
+  async me(@CurrentAccess() access: ActorAccess) {
+    return { success: true, data: await this.auth_service.getProfile(access.user_id) };
+  }
+
+  @Patch('me')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @AllowWithoutSubscription()
+  @ApiBearerAuth(BEARER_AUTH_NAME)
+  @ApiOperation({ summary: 'Oz ismi, familiyasi va rasmini ozgartirish' })
+  @ApiDataResponse(AuthUserDto)
+  @ApiErrorResponses([400, 'Validatsiya xatosi'], [401, 'Token yoq yoki yaroqsiz'])
+  async updateMe(@Body() dto: UpdateOwnProfileDto, @CurrentAccess() access: ActorAccess) {
+    return { success: true, data: await this.auth_service.updateProfile(access.user_id, dto) };
+  }
+
+  @Patch('me/password')
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @AllowWithoutSubscription()
+  @ApiBearerAuth(BEARER_AUTH_NAME)
+  @ApiOperation({ summary: 'Oz parolini almashtirish' })
+  @ApiDataResponse(MessageResponseDto, { description: 'Parol almashtirildi' })
+  @ApiErrorResponses([400, 'Joriy parol notogri'], [401, 'Token yoq yoki yaroqsiz'])
+  async changePassword(@Body() dto: ChangeOwnPasswordDto, @CurrentAccess() access: ActorAccess) {
+    await this.auth_service.changePassword(access.user_id, dto.current_password, dto.new_password);
+
+    return { success: true, message: 'Password changed' };
   }
 }

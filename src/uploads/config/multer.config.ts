@@ -1,8 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
 import { MulterOptions } from '@nestjs/platform-express/multer/interfaces/multer-options.interface';
 import { diskStorage } from 'multer';
-import { ALLOWED_MIME_TYPES, getMaxUploadBytes } from './upload.config';
-import { buildTempFilename, ensureDirectory, getTempDir } from './upload_path.util';
+import {
+  ALLOWED_MIME_TYPES,
+  buildTempFilename,
+  ensureDirectory,
+  getMaxUploadBytes,
+  getTempDir,
+} from './upload.config';
 
 /**
  * multer writes to the staging directory, not the final location: the content
@@ -26,7 +31,7 @@ export function createMulterOptions(): MulterOptions {
     }),
     limits: {
       fileSize: getMaxUploadBytes(),
-      files: 10,
+      files: 1,
     },
     fileFilter: (_req, file, callback) => {
       if (!ALLOWED_MIME_TYPES.includes(file.mimetype)) {

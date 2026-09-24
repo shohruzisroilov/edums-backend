@@ -1,18 +1,19 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { TariffsModule } from '../tariffs/tariffs.module';
+import { RolesModule } from '../roles/roles.module';
+import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { UploadsModule } from '../uploads/uploads.module';
-import { UserModule } from '../users/users.module';
+import { UsersModule } from '../users/users.module';
 import { EducationEntity } from './entities/education.entity';
-import { EducationSubscriptionEntity } from './entities/education_subscription.entity';
 import { EducationsController } from './controllers/educations.controller';
 import { EducationsService } from './services/educations.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([EducationEntity, EducationSubscriptionEntity]),
-    TariffsModule,
-    UserModule,
+    TypeOrmModule.forFeature([EducationEntity]),
+    RolesModule,
+    SubscriptionsModule,
+    UsersModule,
     UploadsModule,
   ],
   controllers: [EducationsController],

@@ -3,7 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 import { DataSource } from 'typeorm';
 
-export class DatabaseHealthDto {
+class DatabaseHealthDto {
   @ApiProperty({ example: true })
   connected: boolean;
 }

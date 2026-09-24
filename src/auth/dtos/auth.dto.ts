@@ -1,6 +1,16 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, MaxLength } from 'class-validator';
-import { UserRole } from '../../common/enums/user_role.enum';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Length,
+  Matches,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
+import { PHONE_NUMBER_REGEX } from '../../common/constants';
+import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 
 export class LoginDto {
   @ApiProperty({ example: '+998901234568', description: 'Login identifikatori' })
@@ -13,6 +23,28 @@ export class LoginDto {
   @IsString()
   @IsNotEmpty()
   password: string;
+}
+
+class AuthEducationDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'EDU Group' })
+  name: string;
+
+  @ApiProperty({ example: '/uploads/a1/b2/a1b2c3d4e5f6.png', nullable: true })
+  logo_url: string | null;
+}
+
+class AuthRoleDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'Administrator' })
+  name: string;
+
+  @ApiProperty({ example: false })
+  is_system: boolean;
 }
 
 export class AuthUserDto {
@@ -28,18 +60,27 @@ export class AuthUserDto {
   @ApiProperty({ example: '+998901234568' })
   phone_number: string;
 
-  @ApiProperty({ enum: UserRole, example: UserRole.ADMINISTRATOR })
-  role: UserRole;
+  @ApiProperty({ type: AuthEducationDto })
+  education: AuthEducationDto;
 
-  @ApiProperty({ format: 'uuid', nullable: true, description: 'Talim tashkiloti' })
-  education_id: string | null;
+  @ApiProperty({ type: [AuthRoleDto] })
+  roles: AuthRoleDto[];
+
+  @ApiProperty({ example: false, description: 'Owner roliga ega — barcha ruxsatlar' })
+  is_owner: boolean;
 
   @ApiProperty({
     type: [String],
-    format: 'uuid',
-    description: 'Xodim masul filiallar; owner uchun bosh — u barcha filiallarni qamraydi',
+    example: ['users.view', 'users.create'],
+    description: 'Barcha rollardagi ruxsatlar birlashmasi. Interfeys shunga qarab quriladi.',
   })
-  education_center_ids: string[];
+  permissions: string[];
+
+  @ApiProperty({
+    type: SubscriptionStatusDto,
+    description: 'active: false bolsa, faqat profil va /billing ochiq',
+  })
+  subscription: SubscriptionStatusDto;
 
   @ApiProperty({ format: 'uuid', nullable: true })
   avatar_id: string | null;
@@ -57,4 +98,92 @@ export class LoginResponseDto {
 
   @ApiProperty({ type: AuthUserDto })
   user: AuthUserDto;
+}
+
+/** Phone is absent on purpose: it is the login, changed only by an admin. */
+export class UpdateOwnProfileDto {
+  @ApiPropertyOptional({ example: 'Ali' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  first_name?: string;
+
+  @ApiPropertyOptional({ example: 'Valiyev' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  last_name?: string;
+
+  @ApiPropertyOptional({ format: 'uuid', nullable: true, description: 'null — rasmni uzish' })
+  @IsOptional()
+  @IsUUID()
+  avatar_id?: string | null;
+}
+
+export class ChangeOwnPasswordDto {
+  @ApiProperty({ example: 'Str0ngP@ssw0rd' })
+  @IsString()
+  @IsNotEmpty()
+  current_password: string;
+
+  @ApiProperty({ example: 'N3wStr0ngP@ss', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  new_password: string;
+}
+
+export class SendRegistrationCodeDto {
+  @ApiProperty({ example: '+998901234568' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+}
+
+export class SendCodeResponseDto {
+  @ApiProperty({ example: true })
+  success: boolean;
+
+  @ApiProperty({ example: 300, description: 'Kod necha soniya amal qiladi' })
+  expires_in: number;
+
+  @ApiProperty({ example: 60, description: 'Qayta yuborish uchun necha soniya kutish kerak' })
+  resend_in: number;
+}
+
+/** Self-service sign-up: a new education with its first user, on a free trial. */
+export class RegisterDto {
+  @ApiProperty({ example: 'EDU Group', description: "O'quv markaz nomi" })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(150)
+  education_name: string;
+
+  @ApiProperty({ example: 'Ali' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  first_name: string;
+
+  @ApiProperty({ example: 'Valiyev' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  last_name: string;
+
+  @ApiProperty({ example: '+998901234568', description: 'Login; SMS kod shu raqamga yuborilgan' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+
+  @ApiProperty({ example: 'Str0ngP@ssw0rd', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password: string;
+
+  @ApiProperty({ example: '123456', description: 'SMS dagi 6 xonali kod' })
+  @IsString()
+  @Length(6, 6)
+  code: string;
 }

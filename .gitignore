@@ -12,12 +12,12 @@ pnpm-lock.yaml
 !.env.example
 !.env.test
 
-# Uploaded files
-uploads/*
-!uploads/.gitkeep
+# Uploaded files (created on startup)
+uploads/
 
 # Build outputs
 dist/
+*.tsbuildinfo
 build/
 
 # IDE
@@ -29,8 +29,7 @@ build/
 .DS_Store
 
 # Logs
-logs/*
-!logs/.gitkeep
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*

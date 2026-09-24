@@ -12,14 +12,14 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { UserRole } from '../../common/enums/user_role.enum';
-import { EducationCenterEntity } from '../../education_centers/entities/education_center.entity';
 import { EducationEntity } from '../../educations/entities/education.entity';
+import { RoleEntity } from '../../roles/entities/role.entity';
 import { UploadEntity } from '../../uploads/entities/upload.entity';
 
 /**
- * Staff accounts: the people who log in. Students are deliberately not here —
- * they never authenticate, so they live in `students` with no password.
+ * The people who log in to an education. What each of them may do is not
+ * stored here: it is the union of the permissions of their roles, read on
+ * every request so that a role change applies at once.
  */
 @Entity('users')
 export class UserEntity {
@@ -35,7 +35,8 @@ export class UserEntity {
   @Column({ type: 'varchar', length: 100 })
   last_name: string;
 
-  // Phone is the only login identifier (TZ section 19).
+  // Phone is the only login identifier, so it is unique across the whole
+  // system rather than per education.
   @ApiProperty({ example: '+998901234568', description: 'Login identifikatori' })
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 20, unique: true })
@@ -45,10 +46,6 @@ export class UserEntity {
   @ApiHideProperty()
   @Column({ type: 'varchar', length: 255, select: false })
   password: string;
-
-  @ApiProperty({ enum: UserRole, example: UserRole.ADMINISTRATOR })
-  @Column({ type: 'enum', enum: UserRole })
-  role: UserRole;
 
   @ApiProperty({ format: 'uuid', nullable: true, description: 'uploads jadvalidagi yozuv' })
   @Column({ type: 'uuid', nullable: true })
@@ -61,32 +58,23 @@ export class UserEntity {
   @JoinColumn({ name: 'avatar_id' })
   avatar: UploadEntity | null;
 
-  // Set for every staff account; null only for accounts a super admin has not
-  // attached yet. This is the outer tenant boundary.
-  @ApiProperty({ format: 'uuid', nullable: true })
-  @Column({ type: 'uuid', nullable: true })
-  education_id: string | null;
+  // The tenant boundary. Every query a user makes is filtered by it.
+  @ApiProperty({ format: 'uuid' })
+  @Column({ type: 'uuid' })
+  education_id: string;
 
-  // Deleting an education removes the accounts that only exist inside it.
-  @ApiProperty({ type: () => EducationEntity, nullable: true })
-  @ManyToOne(() => EducationEntity, { nullable: true, onDelete: 'CASCADE' })
+  @ManyToOne(() => EducationEntity, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'education_id' })
-  education: EducationEntity | null;
+  education: EducationEntity;
 
-  // Empty for an owner, who covers every branch of the education by virtue of
-  // the role. A branch role (administrator or teacher) is responsible
-  // for one or several branches, which is why this is a set and not a column.
-  @ApiProperty({
-    type: () => [EducationCenterEntity],
-    description: 'Xodim masul filiallar; owner uchun bosh — u barcha filiallarni qamraydi',
-  })
-  @ManyToMany(() => EducationCenterEntity, (center) => center.staff)
+  @ApiProperty({ type: () => [RoleEntity] })
+  @ManyToMany(() => RoleEntity, (role) => role.users)
   @JoinTable({
-    name: 'user_education_centers',
+    name: 'user_roles',
     joinColumn: { name: 'user_id', referencedColumnName: 'id' },
-    inverseJoinColumn: { name: 'education_center_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
   })
-  education_centers: EducationCenterEntity[];
+  roles: RoleEntity[];
 
   @ApiProperty({ example: true })
   @Column({ type: 'boolean', default: true })

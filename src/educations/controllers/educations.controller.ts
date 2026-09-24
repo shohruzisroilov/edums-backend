@@ -22,16 +22,18 @@ import {
   ApiPaginatedResponse,
 } from '../../common/decorators/api_response.decorator';
 import { MessageResponseDto } from '../../common/dtos/error_response.dto';
+import { SubscriptionEntity } from '../../subscriptions/entities/subscription.entity';
 import { SuperAdminAuthGuard } from '../../super_admin/guards/super_admin_auth.guard';
 import { UserEntity } from '../../users/entities/user.entity';
+import { ResetPasswordDto } from '../../users/dtos/user.dto';
 import { EducationsService } from '../services/educations.service';
 import { EducationEntity } from '../entities/education.entity';
-import { EducationSubscriptionEntity } from '../entities/education_subscription.entity';
-import { AssignTariffDto } from '../dtos/assign_tariff.dto';
-import { CreateEducationOwnerDto } from '../dtos/create_education_owner.dto';
-import { CreateEducationDto } from '../dtos/create_education.dto';
-import { ListEducationsDto } from '../dtos/list_educations.dto';
-import { UpdateEducationDto } from '../dtos/update_education.dto';
+import {
+  CreateEducationOwnerDto,
+  CreateEducationDto,
+  ListEducationsDto,
+  UpdateEducationDto,
+} from '../dtos/education.dto';
 
 @ApiTags('Educations (Super Admin)')
 @ApiBearerAuth(BEARER_AUTH_NAME)
@@ -43,16 +45,16 @@ export class EducationsController {
 
   @Get()
   @ApiOperation({
-    summary: 'Ta’lim tashkilotlari ro‘yxati',
-    description: 'Nom/telefon boyicha qidiruv, status va tarif boyicha filter. Markazlari bilan.',
+    summary: 'Oquv markazlar royxati',
+    description: 'Nom/telefon boyicha qidiruv, status boyicha filter.',
   })
   @ApiPaginatedResponse(EducationEntity)
-  async findAll(@Query() query: ListEducationsDto) {
+  findAll(@Query() query: ListEducationsDto) {
     return this.educations_service.findAll(query);
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Tashkilotni ID boyicha olish' })
+  @ApiOperation({ summary: 'Markazni ID boyicha olish' })
   @ApiDataResponse(EducationEntity)
   @ApiErrorResponses([404, 'Education not found'])
   async findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -62,27 +64,23 @@ export class EducationsController {
   @Post()
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Yangi tashkilot qoshish',
+    summary: 'Yangi oquv markaz qoshish',
     description:
-      'Markazlar (filiallar) keyin POST /api/education_centers orqali qoshiladi. ' +
-      'tariff_id yuborilsa, obuna shu zahoti boshlanadi va subscription_ends_at hisoblanadi.',
+      'Markaz bilan birga uning Owner roli va bepul sinov muddati ochiladi. Keyingi qadam — ' +
+      'POST /api/educations/:id/owners orqali birinchi foydalanuvchini yaratish.',
   })
-  @ApiDataResponse(EducationEntity, { status: 201, description: 'Tashkilot yaratildi' })
-  @ApiErrorResponses(
-    [400, 'Validatsiya xatosi yoki tarif nofaol'],
-    [404, 'Tariff not found'],
-    [409, 'Bu telefon raqami band'],
-  )
+  @ApiDataResponse(EducationEntity, { status: 201, description: 'Markaz yaratildi' })
+  @ApiErrorResponses([400, 'Validatsiya xatosi'], [409, 'Bu telefon raqami band'])
   async create(@Body() dto: CreateEducationDto) {
     return { success: true, data: await this.educations_service.create(dto) };
   }
 
   @Patch(':id')
   @ApiOperation({
-    summary: 'Tashkilotni tahrirlash',
-    description: 'Tarif bu yerda ozgartirilmaydi — PATCH /educations/:id/tariff ishlatiladi.',
+    summary: 'Markazni tahrirlash',
+    description: 'status active bolmasa, markaz foydalanuvchilari tizimga kira olmaydi.',
   })
-  @ApiDataResponse(EducationEntity, { description: 'Tashkilot yangilandi' })
+  @ApiDataResponse(EducationEntity, { description: 'Markaz yangilandi' })
   @ApiErrorResponses([400, 'Validatsiya xatosi'], [404, 'Not found'], [409, 'Telefon band'])
   async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateEducationDto) {
     return { success: true, data: await this.educations_service.update(id, dto) };
@@ -90,10 +88,10 @@ export class EducationsController {
 
   @Delete(':id')
   @ApiOperation({
-    summary: 'Tashkilotni ochirish',
-    description: 'Soft delete — barcha markazlari ham kirish uchun yopiladi.',
+    summary: 'Markazni ochirish',
+    description: 'Soft delete — markaz foydalanuvchilari tizimga kira olmay qoladi.',
   })
-  @ApiDataResponse(MessageResponseDto, { description: 'Tashkilot ochirildi' })
+  @ApiDataResponse(MessageResponseDto, { description: 'Markaz ochirildi' })
   @ApiErrorResponses([404, 'Education not found'])
   async remove(@Param('id', ParseUUIDPipe) id: string) {
     await this.educations_service.remove(id);
@@ -101,38 +99,19 @@ export class EducationsController {
     return { success: true, message: 'Education deleted' };
   }
 
-  @Patch(':id/tariff')
-  @ApiOperation({
-    summary: 'Tashkilotga tarif biriktirish',
-    description:
-      'Obuna butun tashkilot uchun — barcha filiallariga tegishli. Joriy davr yopiladi va ' +
-      'bugundan yangi davr ochiladi; eskisi tarixda o‘zgarmasdan qoladi. ' +
-      'tariff_id: null yuborilsa obuna bekor qilinadi.',
-  })
-  @ApiDataResponse(EducationEntity, { description: 'Tarif biriktirildi' })
-  @ApiErrorResponses([400, 'Tarif nofaol'], [404, 'Education yoki tariff topilmadi'])
-  async assignTariff(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AssignTariffDto) {
-    return { success: true, data: await this.educations_service.assignTariff(id, dto.tariff_id) };
-  }
-
   @Get(':id/subscriptions')
   @ApiOperation({
-    summary: 'Obunalar tarixi',
-    description:
-      'Har bir obuna davri alohida yozuv: tarif nomi, narxi va limitlari o‘sha paytdagi ' +
-      'holatida saqlanadi, shuning uchun tarif keyin tahrirlansa ham tarix o‘zgarmaydi.',
+    summary: 'Markaz obunalari tarixi',
+    description: 'Sinov va pulli davrlar, yangisi birinchi.',
   })
-  @ApiArrayResponse(EducationSubscriptionEntity)
+  @ApiArrayResponse(SubscriptionEntity)
   @ApiErrorResponses([404, 'Education not found'])
   async findSubscriptions(@Param('id', ParseUUIDPipe) id: string) {
     return { success: true, data: await this.educations_service.findSubscriptions(id) };
   }
 
   @Get(':id/owners')
-  @ApiOperation({
-    summary: 'Tashkilot ownerlari royxati',
-    description: 'Owner — tashkilotning asosiy roli, barcha filiallarni qamraydi.',
-  })
+  @ApiOperation({ summary: 'Markaz ownerlari' })
   @ApiArrayResponse(UserEntity)
   @ApiErrorResponses([404, 'Education not found'])
   async findOwners(@Param('id', ParseUUIDPipe) id: string) {
@@ -142,11 +121,10 @@ export class EducationsController {
   @Post(':id/owners')
   @HttpCode(HttpStatus.CREATED)
   @ApiOperation({
-    summary: 'Tashkilotga owner qoshish',
+    summary: 'Markazga owner qoshish',
     description:
-      'role avtomatik owner, education_id esa URL dan olinadi. Owner filial ochadi, ' +
-      'administrator qoshadi hamda barcha filiallarni koradi — shuning uchun ' +
-      'unga alohida filial biriktirilmaydi.',
+      'Foydalanuvchi markazning Owner roli bilan yaratiladi — u barcha ruxsatlarga ega ' +
+      'va qolgan rollar hamda foydalanuvchilarni ozi yaratadi.',
   })
   @ApiDataResponse(UserEntity, { status: 201, description: 'Owner yaratildi' })
   @ApiErrorResponses(
@@ -156,5 +134,23 @@ export class EducationsController {
   )
   async createOwner(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateEducationOwnerDto) {
     return { success: true, data: await this.educations_service.createOwner(id, dto) };
+  }
+
+  @Patch(':id/owners/:user_id/password')
+  @ApiOperation({
+    summary: 'Owner parolini tiklash',
+    description: 'Faqat Owner rolidagi foydalanuvchilar uchun.',
+  })
+  @ApiDataResponse(UserEntity, { description: 'Parol yangilandi' })
+  @ApiErrorResponses([400, 'Validatsiya xatosi'], [404, 'Education yoki owner topilmadi'])
+  async resetOwnerPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('user_id', ParseUUIDPipe) user_id: string,
+    @Body() dto: ResetPasswordDto,
+  ) {
+    return {
+      success: true,
+      data: await this.educations_service.resetOwnerPassword(id, user_id, dto.password),
+    };
   }
 }

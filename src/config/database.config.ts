@@ -39,7 +39,7 @@ export const getDatabaseOptions = (): DataSourceOptions => ({
   synchronize: !isProduction(),
   logging: process.env.LOG_LEVEL === 'debug',
   // Driven by DB_SSL, not by NODE_ENV: a production database on the same host
-  // (or a docker-compose postgres) speaks plain TCP, and forcing SSL there
+  // speaks plain TCP, and forcing SSL there
   // fails with "The server does not support SSL connections".
   ssl: getSslConfig(),
 });

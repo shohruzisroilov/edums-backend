@@ -7,13 +7,11 @@ import {
   Index,
   JoinColumn,
   ManyToOne,
-  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { EducationCenterEntity } from '../../education_centers/entities/education_center.entity';
+import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 import { UploadEntity } from '../../uploads/entities/upload.entity';
-import { EducationSubscriptionEntity } from './education_subscription.entity';
 
 export enum EducationStatus {
   ACTIVE = 'active',
@@ -22,9 +20,9 @@ export enum EducationStatus {
 }
 
 /**
- * The tenant: one organisation, one subscription, one brand. Physical
- * locations live in `education_centers` — an education always has at least
- * one of them and may have many.
+ * The tenant: one education centre as a customer of the system. Every user
+ * and every role belongs to exactly one of these, and nothing inside one is
+ * visible from another. Anything but `active` locks all of its users out.
  */
 @Entity('educations')
 export class EducationEntity {
@@ -54,28 +52,9 @@ export class EducationEntity {
   @Column({ type: 'enum', enum: EducationStatus, default: EducationStatus.ACTIVE })
   status: EducationStatus;
 
-  // The subscription is bought once per organisation and covers every one of
-  // its centers. It is a table rather than a pair of columns here so that
-  // switching plans, or editing a tariff, cannot rewrite what came before.
-  @OneToMany(() => EducationSubscriptionEntity, (subscription) => subscription.education)
-  subscriptions: EducationSubscriptionEntity[];
-
-  /**
-   * The `active` row out of `subscriptions`, filled in by the service rather
-   * than stored: keeping a copy on this table would be a second place for the
-   * same fact to live, and the two would drift. Null means never subscribed.
-   * Whether it is still valid is `ends_at` against now.
-   */
-  @ApiProperty({
-    type: () => EducationSubscriptionEntity,
-    nullable: true,
-    description: 'Joriy obuna; amal qilishi ends_at bilan aniqlanadi',
-  })
-  current_subscription?: EducationSubscriptionEntity | null;
-
-  @ApiProperty({ type: () => [EducationCenterEntity] })
-  @OneToMany(() => EducationCenterEntity, (center) => center.education)
-  centers: EducationCenterEntity[];
+  /** Filled in by EducationsService for the super admin, not stored. */
+  @ApiProperty({ type: () => SubscriptionStatusDto, required: false })
+  subscription?: SubscriptionStatusDto;
 
   @ApiProperty()
   @CreateDateColumn()

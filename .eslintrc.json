@@ -2,8 +2,7 @@
   "root": true,
   "env": {
     "node": true,
-    "es2021": true,
-    "jest": true
+    "es2021": true
   },
   "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
   "parser": "@typescript-eslint/parser",
@@ -12,7 +11,7 @@
     "sourceType": "module"
   },
   "plugins": ["@typescript-eslint"],
-  "ignorePatterns": ["dist/", "node_modules/", "coverage/", "*.js"],
+  "ignorePatterns": ["dist/", "node_modules/", "*.js"],
   "rules": {
     "@typescript-eslint/explicit-module-boundary-types": "off",
     "@typescript-eslint/no-explicit-any": "warn",
