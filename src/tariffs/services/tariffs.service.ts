@@ -1,11 +1,13 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Not, Repository } from 'typeorm';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { Not, Repository } from 'typeorm';
 import { TariffEntity } from '../entities/tariff.entity';
-import { CreateTariffDto } from '../dtos/create_tariff.dto';
-import { ListTariffsDto } from '../dtos/list_tariffs.dto';
-import { UpdateTariffDto } from '../dtos/update_tariff.dto';
+import { CreateTariffDto, UpdateTariffDto } from '../dtos/tariff.dto';
 
 @Injectable()
 export class TariffsService {
@@ -14,24 +16,17 @@ export class TariffsService {
     private readonly tariff_repository: Repository<TariffEntity>,
   ) {}
 
-  async findAll(query: ListTariffsDto): Promise<PaginatedResult<TariffEntity>> {
-    const where: Record<string, unknown> = {};
+  /** Everything, for the super admin. */
+  findAll(): Promise<TariffEntity[]> {
+    return this.tariff_repository.find({ order: { sort_order: 'ASC', price: 'ASC' } });
+  }
 
-    if (query.search) {
-      where.name = ILike(`%${query.search}%`);
-    }
-    if (query.is_active !== undefined) {
-      where.is_active = query.is_active;
-    }
-
-    const [data, count] = await this.tariff_repository.findAndCount({
-      where,
-      take: query.limit,
-      skip: query.offset,
-      order: { created_at: 'DESC' },
+  /** What a customer may pick: the landing page and the billing page. */
+  findActive(): Promise<TariffEntity[]> {
+    return this.tariff_repository.find({
+      where: { is_active: true },
+      order: { sort_order: 'ASC', price: 'ASC' },
     });
-
-    return paginated(data, count, query);
   }
 
   async findOne(id: string): Promise<TariffEntity> {
@@ -44,10 +39,27 @@ export class TariffsService {
     return tariff;
   }
 
+  /** A tariff a customer may buy right now. */
+  async findPurchasable(id: string): Promise<TariffEntity> {
+    const tariff = await this.tariff_repository.findOne({ where: { id } });
+
+    if (!tariff || !tariff.is_active) {
+      throw new BadRequestException('Bu tarif hozir sotilmaydi');
+    }
+
+    return tariff;
+  }
+
   async create(dto: CreateTariffDto): Promise<TariffEntity> {
     await this.assertNameIsFree(dto.name);
 
-    return this.tariff_repository.save(this.tariff_repository.create(dto));
+    return this.tariff_repository.save(
+      this.tariff_repository.create({
+        ...dto,
+        description: dto.description ?? null,
+        max_users: dto.max_users ?? null,
+      }),
+    );
   }
 
   async update(id: string, dto: UpdateTariffDto): Promise<TariffEntity> {
@@ -63,22 +75,21 @@ export class TariffsService {
   }
 
   /**
-   * Soft delete: education centers keep a foreign key to their tariff, so a
-   * hard delete would either fail or orphan billing history.
+   * Hard delete is safe: subscriptions and payment requests keep their own
+   * copy of the terms and only lose the link (ON DELETE SET NULL).
    */
   async remove(id: string): Promise<void> {
     const tariff = await this.findOne(id);
-    await this.tariff_repository.softRemove(tariff);
+    await this.tariff_repository.remove(tariff);
   }
 
   private async assertNameIsFree(name: string, exclude_id?: string): Promise<void> {
-    const existing = await this.tariff_repository.findOne({
+    const exists = await this.tariff_repository.exists({
       where: exclude_id ? { name, id: Not(exclude_id) } : { name },
-      withDeleted: true,
     });
 
-    if (existing) {
-      throw new ConflictException(`Tariff with name "${name}" already exists`);
+    if (exists) {
+      throw new ConflictException('Bu nomdagi tarif allaqachon mavjud');
     }
   }
 }

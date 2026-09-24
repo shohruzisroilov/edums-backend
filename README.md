@@ -1,0 +1,508 @@
+# EduMS — Backend
+
+O'quv markazlari uchun CRM. Ko'p markazli SaaS: bitta tizimda ko'plab o'quv
+markazlari ishlaydi, har birining ma'lumotlari boshqalaridan ajratilgan.
+
+NestJS 10 · TypeScript · TypeORM · PostgreSQL · Swagger
+
+Frontend: `../edums-frontend` (Next.js).
+
+---
+
+## Ishga tushirish
+
+Kerak: Node.js 18+ va o'rnatilgan PostgreSQL.
+
+```bash
+cp .env.example .env          # sozlamalar: DB_*, JWT_SECRET, PORT=4000
+npm install
+npm run setup                 # baza yaratish + migratsiya + super admin
+npm run dev                   # http://localhost:4000/api
+```
+
+Swagger: `http://localhost:4000/api-docs`. Super admin: `.env` dagi
+`SUPERADMIN_PHONE_NUMBER` / `SUPERADMIN_PASSWORD` (standart `+998901234567` /
+`SuperAdmin@123`).
+
+| Buyruq | Nima qiladi |
+| --- | --- |
+| `npm run dev` | Kuzatuv rejimida ishga tushiradi |
+| `npm run setup` | `db:create` + `migration:run` + `seed` — birinchi marta |
+| `npm run db:create` | `DB_NAME` bazasini yaratadi (bor bo'lsa tegmaydi) |
+| `npm run build` | `dist/` ga kompilyatsiya (xatolarni tekshirish uchun ham) |
+| `npm run typecheck` · `lint` · `format` | Kod sifati |
+| `npm run migration:generate -- src/database/migrations/<Nom>` | Entity o'zgarganda migratsiya yaratish |
+| `npm run migration:run` · `migration:revert` | Migratsiyani qo'llash / bekor qilish |
+| `npm run seed` | Super adminni yaratish (qayta ishga tushirsa ham xavfsiz) |
+
+Dev rejimda (`NODE_ENV` ≠ `production`) TypeORM sxemani o'zi sinxronlaydi;
+production'da faqat migratsiyalar.
+
+---
+
+## Papka tuzilishi
+
+Har bir modul bir xil shaklda: `<modul>.module.ts`, `controllers/`,
+`services/`, `entities/`, `dtos/<nom>.dto.ts`.
+
+```
+src/
+  main.ts                 # bootstrap: /api prefiksi, validatsiya, CORS, Swagger, /uploads
+  app.module.ts           # barcha modullar ro'yxati
+  load-env.ts             # .env ni hammadan oldin yuklaydi
+
+  access/                 # ruxsat tekshiruvi: PermissionsGuard, @RequirePermissions,
+                          #   @CurrentAccess, AccessService (token → ruxsatlar)
+  permissions/            # ruxsatlar katalogi (permissions.catalog.ts) va GET /permissions
+  roles/                  # markaz rollari — dinamik CRUD
+  users/                  # markaz foydalanuvchilari — CRUD, rollar biriktirish
+  auth/                   # ro'yxatdan o'tish (SMS kod), login va /auth/me (profil)
+  super_admin/            # super admin logini va uning guard'i
+  educations/             # o'quv markazlar (tenant) va ularning ownerlari — super admin uchun
+  tariffs/                # pulli tariflar — super admin boshqaradi, ochiq ro'yxat landing uchun
+  subscriptions/          # obuna davrlari (sinov va pulli), "hozir kira oladimi" hisobi
+  billing/                # to'lov so'rovlari: markaz tarif tanlaydi, super admin tasdiqlaydi
+  sms/                    # SMS yuborish (Eskiz yoki console)
+  uploads/                # rasm yuklash (avatar, logo)
+  health/                 # GET /health — servis va baza holati
+
+  common/                 # hamma modullar ishlatadigan: JwtAuthGuard, xato filtri,
+                          #   javob konverti dekoratorlari, pagination, tiplar
+  config/                 # env va baza sozlamalari
+  database/               # data-source (CLI uchun), create-database, migrations/, seeds/
+```
+
+**So'rov qanday tekshiriladi:** `JwtAuthGuard` tokenni o'qiydi →
+`PermissionsGuard` foydalanuvchining rollari, ruxsatlari va markaz obunasini
+bazadan oladi (`AccessService`) → obuna tugagan bo'lsa `402` (faqat
+`@AllowWithoutSubscription()` belgilangan endpointlar ochiq) → endpointdagi
+`@RequirePermissions('users.create')` bilan solishtiradi → natija handlerga
+`@CurrentAccess()` orqali beriladi.
+
+**`.env` dagi billing va SMS sozlamalari:**
+
+| O'zgaruvchi | Ma'nosi |
+| --- | --- |
+| `TRIAL_DAYS` | Yangi markazning bepul sinov muddati (standart 7) |
+| `PAYMENT_INSTRUCTIONS` | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
+| `SMS_DRIVER` | `console` — kod server logiga chiqadi (lokal ishlash uchun); `eskiz` — haqiqiy SMS. Production'da `console` taqiqlangan |
+| `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM` | Eskiz.uz kabineti ma'lumotlari |
+| `SMS_TEMPLATE` | SMS matni, `{code}` — kod. Eskiz kabinetida tasdiqlangan shablon bilan **aynan bir xil** bo'lishi shart, aks holda Eskiz yubormaydi |
+
+Lokal ishlashda (`SMS_DRIVER=console`) ro'yxatdan o'tish kodi backend
+terminalida chiqadi: `[SMS_DRIVER=console] +998901234567: EduMS: tasdiqlash kodi 123456`.
+
+---
+
+# Texnik topshiriq (TZ)
+
+## 1. Bosqichlar
+
+Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
+
+| # | Bosqich | Holat |
+| --- | --- | --- |
+| 1 | Super admin, o'quv markazlar (tenant), foydalanuvchilar, dinamik rollar va ruxsatlar | **Tayyor** |
+| 1.5 | Landing page, o'zi ro'yxatdan o'tish (SMS), 7 kunlik sinov, dinamik tariflar, qo'lda to'lov | **Tayyor** |
+| 2 | Filiallar | Rejada |
+| 3 | Kurslar va guruhlar | Rejada |
+| 4 | O'quvchilar | Rejada |
+| 5 | O'quvchi to'lovlari va davomat | Rejada |
+| 6 | Click / Payme orqali avtomatik to'lov | Rejada |
+
+Har bir yangi bosqich o'z ruxsatlarini katalogga qo'shadi (5-bo'lim) — rollar
+tizimining o'zi o'zgarmaydi.
+
+## 2. Aktorlar
+
+| Aktor | Qayerda saqlanadi | Kirish | Nima qiladi |
+| --- | --- | --- | --- |
+| **Super admin** | `super_admins` jadvali | `POST /api/super_admin/login` | O'quv markazlarni yaratadi, tariflarni boshqaradi, to'lovlarni tasdiqlaydi |
+| **Foydalanuvchi** | `users` jadvali | `POST /api/auth/login` | O'z markazi ichida ishlaydi; nima qila olishi rollariga bog'liq |
+
+Super admin hech qaysi markazga tegishli emas va markaz ichidagi ma'lumotlarga
+(foydalanuvchilar, rollar) kirmaydi — u faqat markazlarni boshqaradi.
+
+Login identifikatori — telefon raqami (`+998XXXXXXXXX`). Yangi markaz landing
+page'dan o'zi ro'yxatdan o'tadi (3.6-bo'lim) yoki uni super admin yaratadi;
+markaz ichidagi qolgan hisoblarni `users.create` ruxsati bor odam yaratadi.
+
+## 3. Asosiy tushunchalar
+
+### 3.1. O'quv markaz (tenant)
+
+`educations` jadvali. Har bir foydalanuvchi va har bir rol aniq bitta markazga
+tegishli. Bir markaz foydalanuvchisi boshqa markazning hech narsasini ko'rmaydi
+— boshqa markazning yozuvi so'ralsa `404` qaytadi (mavjudligi ham oshkor
+qilinmaydi).
+
+Markaz holati: `active` · `suspended` · `inactive`. Markaz `active` bo'lmasa,
+uning foydalanuvchilari tizimga kira olmaydi va har qanday so'rovga `403` oladi.
+
+### 3.2. Ruxsat (permission)
+
+Tizimda bajariladigan bitta amal: `users.create`, `roles.view` va h.k.
+
+Ruxsatlar **kodda e'lon qilinadi**, foydalanuvchi ularni yaratmaydi. Sabab:
+har bir ruxsatning ortida backenddagi aniq tekshiruv turadi — kodda
+tekshirilmaydigan ruxsatni yaratishdan ma'no yo'q. Ilova ishga tushganda
+katalog `permissions` jadvaliga sinxronlanadi.
+
+### 3.3. Rol (role)
+
+Ruxsatlar to'plami. **To'liq dinamik**: markaz o'zi xohlagan rollarni yaratadi
+("Administrator", "O'qituvchi", "Kassir", "Menejer"...), ularga istalgan
+ruxsatlarni belgilaydi, tahrirlaydi va o'chiradi.
+
+Rollar markaz ichida yashaydi — bir markazning "Administrator" roli boshqa
+markaznikidan butunlay alohida.
+
+### 3.4. Owner (tizim roli)
+
+Har bir markaz yaratilganda unga avtomatik **Owner** roli ochiladi
+(`is_system = true`):
+
+- barcha ruxsatlarga ega — hozirgilariga ham, keyin qo'shiladiganlariga ham;
+- uni tahrirlab ham, o'chirib ham bo'lmaydi;
+- markazning birinchi foydalanuvchisini super admin shu rol bilan yaratadi.
+
+### 3.5. Foydalanuvchiga rollar biriktirish
+
+Bitta foydalanuvchida **bir nechta rol** bo'lishi mumkin. Uning ruxsatlari —
+barcha rollaridagi ruxsatlarning birlashmasi.
+
+Misol: Ali "O'qituvchi" (`users.view`) va "Menejer" (`users.view`,
+`users.create`) rollariga ega → Ali `users.view` va `users.create` qila oladi.
+
+Ruxsatlar har bir so'rovda bazadan o'qiladi, tokendan emas. Rol o'zgarsa,
+o'zgarish **darhol** kuchga kiradi — qayta login shart emas.
+
+### 3.6. Ro'yxatdan o'tish va sinov muddati
+
+1. Odam landing page'da markaz nomi, ismi, telefoni va parolini kiritadi.
+2. Telefonga 6 xonali SMS kod yuboriladi (5 daqiqa amal qiladi; qayta
+   yuborish — 60 soniyadan keyin, soatiga 5 martagacha; kodga 5 ta urinish).
+3. Kod to'g'ri bo'lsa, bitta tranzaksiyada: markaz, uning Owner roli, owner
+   foydalanuvchi va **7 kunlik bepul sinov** ochiladi, odam darhol tizimga kiradi.
+4. Bitta telefon raqamga bitta sinov: raqam login bo'ladi, loginlar esa butun
+   tizim bo'yicha unikal (o'chirilganlar bilan birga).
+
+Super admin yaratgan markaz ham xuddi shu 7 kunlik sinov bilan boshlanadi.
+
+### 3.7. Tariflar va obuna
+
+- **Tarif** — super admin yaratadigan pulli reja: nom, narx, muddat (kun),
+  foydalanuvchilar limiti (bo'sh — cheksiz), sotuvda/yo'q, tartib raqami.
+- **Obuna** — markaz tizimdan foydalana oladigan davr (`subscriptions`):
+  sinov yoki pulli. Davrlar o'zgartirilmaydi, faqat qo'shiladi — shuning uchun
+  jadval to'lovlar tarixi ham.
+- Oldindan to'langan davr joriy davr tugagan kundan boshlanadi: sinov
+  davomida to'lasa ham, qolgan kunlar yo'qolmaydi.
+- Obuna va to'lov so'rovi tarifning narxi va limitini **nusxalab** oladi:
+  tarif keyin o'zgartirilsa yoki o'chirilsa, sotib olingan davr o'zgarmaydi.
+- Tarif limiti: faol foydalanuvchilar soni `max_users` dan oshsa, yangi
+  foydalanuvchi qo'shish yoki o'chirilganini qayta faollashtirish rad etiladi.
+
+### 3.8. Muddat tugaganda
+
+Markazning amaldagi obunasi bo'lmasa, API hamma joyda `402 Payment Required`
+qaytaradi. Faqat quyidagilar ochiq qoladi:
+
+- login va `/auth/me` (profil, parol);
+- `/billing` — tarif tanlash va to'lov so'rovi.
+
+Ma'lumotlar o'chirilmaydi: to'lov tasdiqlangach hammasi joyida.
+
+### 3.9. To'lov (hozircha qo'lda)
+
+1. Owner (yoki `billing.manage` ruxsati bor odam) tarifni tanlaydi — **to'lov
+   so'rovi** yaratiladi. Markazda bir vaqtda bitta kutilayotgan so'rov bo'ladi:
+   yangisi eskisini bekor qiladi.
+2. Sahifada to'lov ko'rsatmasi chiqadi (`PAYMENT_INSTRUCTIONS`), odam pulni
+   o'tkazadi.
+3. Super admin "To'lovlar" sahifasida so'rovni **tasdiqlaydi** — pulli davr
+   ochiladi — yoki sabab bilan **rad etadi**.
+
+Click/Payme ulanganda 3-qadamni to'lov tizimining callback'i bajaradi —
+qolgan hamma narsa o'zgarmaydi.
+
+## 4. Ma'lumot modeli
+
+```
+super_admins                     educations
+────────────                     ──────────
+id            uuid PK            id            uuid PK
+phone_number  varchar(20) UQ     name          varchar(150)
+password      varchar(255)       phone_number  varchar(20) UQ
+is_active     bool               logo_id       uuid → uploads (SET NULL)
+created_at / updated_at          status        enum(active|suspended|inactive)
+                                 created_at / updated_at / deleted_at
+
+roles                                    permissions
+─────                                    ───────────
+id            uuid PK                    key     varchar(100) PK   -- "users.create"
+education_id  uuid → educations (CASCADE)  module  varchar(50)     -- "users"
+name          varchar(100)
+description   varchar(255) NULL          role_permissions
+is_system     bool  -- Owner             ────────────────
+created_at / updated_at                  role_id        uuid → roles (CASCADE)
+UQ (education_id, name)                  permission_key → permissions (CASCADE)
+
+users                                    user_roles
+─────                                    ──────────
+id            uuid PK                    user_id  uuid → users (CASCADE)
+education_id  uuid → educations (CASCADE)  role_id  uuid → roles (CASCADE)
+first_name    varchar(100)
+last_name     varchar(100)               uploads
+phone_number  varchar(20) UQ             ───────
+password      varchar(255)  -- bcrypt    id, path UQ, hash UQ (sha256),
+avatar_id     uuid → uploads (SET NULL)  original_name, mime_type, size,
+is_active     bool                       uploaded_by_id, uploaded_by_type,
+created_at / updated_at / deleted_at     created_at
+```
+
+Qoidalar:
+
+- `users.phone_number` butun tizim bo'yicha unikal (o'chirilganlar bilan
+  birga) — login shu bo'yicha qidiradi.
+- Rol nomi markaz ichida unikal (katta-kichik harf farqlanmaydi).
+- Foydalanuvchi va markaz — soft delete. Rol — hard delete (9-qoidaga qarang).
+- Yuklangan fayl mazmuni bo'yicha dedup qilinadi: bir xil rasm ikki marta
+  saqlanmaydi.
+
+Billing jadvallari:
+
+```
+tariffs            id, name UQ, description, price, duration_days,
+                   max_users NULL, is_active, sort_order
+subscriptions      id, education_id → educations (CASCADE), kind (trial|paid),
+                   tariff_id → tariffs (SET NULL), tariff_name, price, max_users,
+                   starts_at, ends_at
+payment_requests   id, education_id → educations (CASCADE), tariff_id (SET NULL),
+                   tariff_name, price, duration_days, max_users,
+                   status (pending|approved|rejected|cancelled), requested_by_id,
+                   note, reviewed_at
+sms_codes          id, phone_number, code_hash (sha256), attempts, expires_at,
+                   consumed_at
+```
+
+## 5. Ruxsatlar katalogi
+
+| Modul | Kalit | Ma'nosi |
+| --- | --- | --- |
+| Foydalanuvchilar | `users.view` | Ro'yxat va ma'lumotlarni ko'rish |
+| | `users.create` | Yangi foydalanuvchi qo'shish |
+| | `users.update` | Tahrirlash, rollarini o'zgartirish, faolsizlantirish, parolini tiklash |
+| | `users.delete` | O'chirish |
+| Rollar | `roles.view` | Rollar ro'yxati va ularning ruxsatlarini ko'rish |
+| | `roles.create` | Yangi rol yaratish |
+| | `roles.update` | Rol nomi va ruxsatlarini o'zgartirish |
+| | `roles.delete` | Rolni o'chirish |
+| Tarif va to'lov | `billing.manage` | Obuna holatini ko'rish, tarif tanlash, to'lov so'rovi |
+
+Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
+`students.create`, ...). Yangi ruxsat qo'shish tartibi:
+
+1. `src/permissions/permissions.catalog.ts` ga kalit qo'shish;
+2. endpointga `@RequirePermissions('...')` qo'yish;
+3. frontendda `PERMISSION_KEYS` va lug'atlarga ruxsat nomini yozish.
+
+Owner yangi ruxsatni avtomatik oladi; qolgan rollarga uni markaz o'zi beradi.
+
+## 6. Biznes qoidalar
+
+Ular backendda tekshiriladi; frontend faqat tugmalarni yashiradi.
+
+**Huquqni oshirishdan himoya (privilege escalation):**
+
+1. Foydalanuvchi rolga **faqat o'zida bor ruxsatlarni** bera oladi. `users.view`
+   va `roles.update` ruxsati bo'lgan odam o'z roliga `users.delete`ni qo'sha
+   olmaydi.
+2. Foydalanuvchi boshqa odamga **faqat ruxsatlari o'zinikidan oshmaydigan
+   rollarni** biriktira oladi.
+3. Foydalanuvchi **ruxsatlari o'zinikidan keng** bo'lgan odamni tahrirlay,
+   o'chira yoki parolini tiklay olmaydi (quyi xodim yuqorisini boshqarmaydi).
+   O'zinikidan keng ruxsatli rolni ham tahrirlay yoki o'chira olmaydi.
+4. Owner uchun bu cheklovlar yo'q — u hamma ruxsatga ega.
+
+**Owner:**
+
+5. Owner rolini faqat owner biriktiradi va olib tashlaydi.
+6. Markazda kamida bitta faol owner qolishi shart: oxirgi ownerni o'chirish,
+   faolsizlantirish yoki undan Owner rolini olish mumkin emas.
+7. Owner rolini tahrirlab va o'chirib bo'lmaydi.
+
+**O'zi bilan ishlash:**
+
+8. Foydalanuvchi `/users` orqali o'zini o'chira olmaydi, o'z rollarini
+   o'zgartira olmaydi va o'zini faolsizlantira olmaydi. O'z ismi, rasmi va
+   parolini `/auth/me` orqali o'zgartiradi.
+
+**Rollar:**
+
+9. Hech bo'lmasa bitta foydalanuvchiga biriktirilgan rolni o'chirib bo'lmaydi
+   (`409`). Avval foydalanuvchilardan olib tashlash kerak — shunda hech kim
+   bilmagan holda ruxsatlarini yo'qotmaydi.
+10. Foydalanuvchida kamida bitta rol bo'lishi shart.
+
+## 7. API
+
+Barcha yo'llar `/api` prefiksi bilan. Swagger: `/api-docs`.
+
+Javob konvertlari:
+
+```jsonc
+{ "success": true, "data": { ... } }                                  // bitta yozuv
+{ "success": true, "data": [ ... ], "count": 42, "limit": 20, "offset": 0 } // ro'yxat
+{ "success": true, "message": "..." }                                 // o'chirish
+{ "success": false, "statusCode": 403, "message": "...", "path": "...", "timestamp": "..." }
+```
+
+### 7.1. Super admin
+
+| Metod | Yo'l | Tavsif |
+| --- | --- | --- |
+| POST | `/super_admin/login` | Login |
+| GET | `/super_admin/verify_token` | Tokenni tekshirish |
+| GET | `/educations` | Markazlar ro'yxati (`search`, `status`) |
+| GET | `/educations/:id` | Bitta markaz |
+| POST | `/educations` | Markaz yaratish — Owner roli avtomatik ochiladi |
+| PATCH | `/educations/:id` | Tahrirlash |
+| DELETE | `/educations/:id` | O'chirish (soft) |
+| GET | `/educations/:id/subscriptions` | Markaz obunalari tarixi |
+| GET | `/educations/:id/owners` | Markaz ownerlari |
+| POST | `/educations/:id/owners` | Owner yaratish |
+| PATCH | `/educations/:id/owners/:user_id/password` | Owner parolini tiklash |
+
+| GET | `/tariffs` | Barcha tariflar |
+| POST | `/tariffs` | Tarif yaratish |
+| PATCH | `/tariffs/:id` | Tarifni tahrirlash |
+| DELETE | `/tariffs/:id` | Tarifni o'chirish |
+| GET | `/payment-requests` | To'lov so'rovlari (`status`, `limit`, `offset`) |
+| PATCH | `/payment-requests/:id/approve` | Tasdiqlash — pulli davr ochiladi |
+| PATCH | `/payment-requests/:id/reject` | Rad etish (`note` — sabab) |
+
+### 7.2. Autentifikatsiya (foydalanuvchi)
+
+| Metod | Yo'l | Tavsif |
+| --- | --- | --- |
+| POST | `/auth/register/send-code` | Ro'yxatdan o'tish: telefonga SMS kod |
+| POST | `/auth/register` | Markaz + owner + 7 kunlik sinov; javob login bilan bir xil |
+| POST | `/auth/login` | Login → `token` + profil |
+| GET | `/auth/me` | Profil + rollar + **samarali ruxsatlar ro'yxati** |
+| PATCH | `/auth/me` | O'z ismi, familiyasi, rasmi |
+| PATCH | `/auth/me/password` | O'z parolini almashtirish (`current_password` talab qilinadi) |
+
+`/auth/me` javobi frontend uchun asosiy manba — menyu va tugmalar shu
+`permissions` ro'yxatiga qarab ko'rsatiladi:
+
+```json
+{
+  "id": "…", "first_name": "Ali", "last_name": "Valiyev",
+  "phone_number": "+998901234568",
+  "education": { "id": "…", "name": "EDU Group", "logo_url": null },
+  "roles": [{ "id": "…", "name": "Menejer", "is_system": false }],
+  "is_owner": false,
+  "permissions": ["users.view", "users.create"],
+  "avatar_id": null,
+  "avatar_url": null
+}
+```
+
+### 7.3. Ruxsatlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/permissions` | (login yetarli) | Katalog, modullar bo'yicha guruhlangan |
+
+### 7.4. Rollar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/roles` | `roles.view`, `users.create` yoki `users.update` (biri yetarli) | Ro'yxat (`search`), har birida `users_count`. Foydalanuvchi formasida rol tanlash uchun ham kerak |
+| GET | `/roles/:id` | `roles.view` | Bitta rol |
+| POST | `/roles` | `roles.create` | `{ name, description?, permissions: string[] }` |
+| PATCH | `/roles/:id` | `roles.update` | Xuddi shu maydonlar, qisman |
+| DELETE | `/roles/:id` | `roles.delete` | Faqat hech kimga biriktirilmagan rol |
+
+### 7.5. Foydalanuvchilar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
+| GET | `/users/:id` | `users.view` | Bitta foydalanuvchi |
+| POST | `/users` | `users.create` | `{ first_name, last_name, phone_number, password, role_ids, avatar_id? }` |
+| PATCH | `/users/:id` | `users.update` | Profil, `role_ids`, `is_active` |
+| PATCH | `/users/:id/password` | `users.update` | Parolni tiklash |
+| DELETE | `/users/:id` | `users.delete` | O'chirish (soft) |
+
+### 7.6. Tariflar (ochiq) va billing
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/tariffs/public` | (login shart emas) | Sotuvdagi tariflar — landing page uchun |
+| GET | `/billing` | `billing.manage` | Obuna holati, tariflar, so'rovlar, tarix, to'lov ko'rsatmasi |
+| POST | `/billing/requests` | `billing.manage` | Tarif tanlash (`tariff_id`) |
+| DELETE | `/billing/requests/:id` | `billing.manage` | Kutilayotgan so'rovni bekor qilish |
+
+`/billing` va `/auth/me` obuna tugaganda ham ishlaydi.
+
+### 7.7. Fayllar
+
+| Metod | Yo'l | Kim | Tavsif |
+| --- | --- | --- | --- |
+| POST | `/uploads` | Har qanday login qilgan | Rasm yuklash (JPEG/PNG/WEBP/GIF, `file` maydoni). Javobdagi `id` → `avatar_id` / `logo_id` |
+
+Fayllar `/uploads/...` manzilida statik beriladi. Ro'yxat va o'chirish
+endpointlari ataylab yo'q: fayllar markazga bog'lanmagan, shuning uchun ular
+bir markaz fayllarini boshqasiga ochib qo'yardi.
+
+### 7.8. Xato kodlari
+
+| Kod | Qachon |
+| --- | --- |
+| 400 | Validatsiya xatosi, noma'lum ruxsat kaliti, boshqa markazning roli |
+| 401 | Token yo'q/yaroqsiz, login yoki parol noto'g'ri, hisob faol emas |
+| 402 | Obuna muddati tugagan — tarif tanlash kerak |
+| 403 | Ruxsat yetmaydi, 6-bo'limdagi qoidalar buzilgan, markaz faol emas |
+| 404 | Yozuv yo'q yoki boshqa markazga tegishli |
+| 409 | Telefon band, rol nomi band, tarif nomi band, rol foydalanuvchilarga biriktirilgan |
+| 429 | SMS kod juda tez-tez so'ralgan |
+
+## 8. Frontend
+
+| Sahifa | Kim ko'radi | Tarkibi |
+| --- | --- | --- |
+| `/` | Hamma | Landing page: imkoniyatlar, qanday boshlanadi, tariflar (bazadan), "Bepul boshlash" |
+| `/register` | Hamma | Ro'yxatdan o'tish: ma'lumotlar → SMS kod → darhol kabinetga |
+| `/login` | Hamma | Bitta forma: avval foydalanuvchi, keyin super admin sifatida kirishga urinadi |
+| `/billing` | `billing.manage` | Obuna holati, tarif tanlash, to'lov ko'rsatmasi, so'rovlar va tarix |
+| `/tariffs` | Super admin | Tariflarni boshqarish |
+| `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |
+| `/educations` | Super admin | Markazlar ro'yxati, yaratish/tahrirlash |
+| `/educations/:id` | Super admin | Markaz ma'lumoti, ownerlar, owner qo'shish, parol tiklash |
+| `/users` | `users.view` | Jadval: ism, telefon, rollar, holat. Filtr: rol, holat. Qo'shish/tahrirlash formasi — rollarni ko'p tanlash |
+| `/roles` | `roles.view` | Rollar ro'yxati (`users_count` bilan). Forma: nom, tavsif, modullar bo'yicha guruhlangan ruxsat checkboxlari |
+| `/profile` | Foydalanuvchi | O'z ma'lumotlari, rollari, ismi/rasmini va parolini o'zgartirish |
+
+- Menyu bandlari va tugmalar ruxsatga qarab ko'rsatiladi
+  (`can(session, 'users.create')`). Bu faqat qulaylik uchun — haqiqiy tekshiruv
+  backendda.
+- Sessiya ochilganda `/auth/me` qayta so'raladi, shuning uchun rol
+  o'zgarishlari sahifa yangilanganda interfeysga ham ko'chadi.
+- Rol formasida foydalanuvchida bo'lmagan ruxsatlar belgilab bo'lmaydigan
+  holatda ko'rsatiladi (6-bo'lim, 1-qoida).
+- Obuna tugagan foydalanuvchi faqat `/billing` va `/profile` da qoladi;
+  sahifa tepasida sinov muddati yoki tugash haqida eslatma turadi.
+- Interfeys 4 tilda: o'zbek (lotin/kirill), rus, ingliz.
+
+## 9. Xavfsizlik
+
+- Parollar bcrypt (10 raund) bilan saqlanadi, API hech qachon qaytarmaydi.
+- JWT (`JWT_SECRET`, `JWT_EXPIRE`). Token ichida faqat `id`, `type`,
+  `education_id` — rol va ruxsatlar tokenga yozilmaydi.
+- Login xatosi "telefon yoki parol noto'g'ri" — qaysi biri noto'g'riligi
+  aytilmaydi.
+- Har bir so'rovda tekshiriladi: foydalanuvchi mavjud, faol, o'chirilmagan,
+  markazi faol, obunasi amalda.
+- SMS kodlar bazada faqat sha256 hash ko'rinishida saqlanadi.

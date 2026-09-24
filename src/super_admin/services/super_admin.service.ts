@@ -1,9 +1,4 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
@@ -15,8 +10,6 @@ import {
   SuperAdminLoginResponse,
   SuperAdminTokenPayload,
 } from '../dtos/super_admin.dto';
-
-const SALT_ROUNDS = 10;
 
 @Injectable()
 export class SuperAdminService {
@@ -62,50 +55,5 @@ export class SuperAdminService {
         phone_number: super_admin.phone_number,
       },
     };
-  }
-
-  validate_token(token: string): SuperAdminTokenPayload {
-    let decoded: SuperAdminTokenPayload;
-
-    try {
-      decoded = jwt.verify(token, getJwtSecret()) as SuperAdminTokenPayload;
-    } catch {
-      throw new UnauthorizedException('Invalid or expired token');
-    }
-
-    if (decoded.type !== 'super_admin') {
-      throw new UnauthorizedException('Invalid token type');
-    }
-
-    return decoded;
-  }
-
-  hash_password(password: string): Promise<string> {
-    return bcrypt.hash(password, SALT_ROUNDS);
-  }
-
-  async create_super_admin(phone_number: string, password: string): Promise<SuperAdminEntity> {
-    const existing = await this.super_admin_repository.findOne({ where: { phone_number } });
-
-    if (existing) {
-      throw new ConflictException('Superadmin with this phone number already exists');
-    }
-
-    const super_admin = this.super_admin_repository.create({
-      phone_number,
-      password: await this.hash_password(password),
-    });
-
-    return this.super_admin_repository.save(super_admin);
-  }
-
-  async get_super_admin_by_id(id: string): Promise<SuperAdminEntity> {
-    const super_admin = await this.super_admin_repository.findOne({ where: { id } });
-
-    if (!super_admin) {
-      throw new NotFoundException(`Superadmin with id ${id} not found`);
-    }
-
-    return super_admin;
   }
 }

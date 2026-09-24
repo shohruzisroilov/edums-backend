@@ -1,4 +1,20 @@
+import { randomBytes } from 'crypto';
+import { promises as fs } from 'fs';
 import * as path from 'path';
+
+/** Public URL prefix the files are served under (see useStaticAssets in main.ts). */
+export const UPLOAD_URL_PREFIX = '/uploads';
+
+/** Only pictures are uploaded today: user avatars and education logos. */
+export const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+/**
+ * Incoming files land here first so their content can be hashed before the
+ * final location is known. It sits inside the upload root so the move is a
+ * same-filesystem rename, and the leading dot keeps it out of static serving
+ * (dotfiles: 'deny').
+ */
+const TEMP_DIR_NAME = '.tmp';
 
 /** Absolute path of the folder every stored file lives under. */
 export function getUploadRoot(): string {
@@ -9,54 +25,38 @@ export function getMaxUploadBytes(): number {
   return Number(process.env.MAX_UPLOAD_SIZE_MB || 10) * 1024 * 1024;
 }
 
-/** Public URL prefix the files are served under (see useStaticAssets in main.ts). */
-export const UPLOAD_URL_PREFIX = '/uploads';
+export function getTempDir(): string {
+  return path.join(getUploadRoot(), TEMP_DIR_NAME);
+}
+
+export function buildTempFilename(): string {
+  return randomBytes(16).toString('hex');
+}
 
 /**
- * Incoming files land here first so their content can be hashed before the
- * final location is known. It sits inside the upload root so the move is a
- * same-filesystem rename, and the leading dot keeps it out of static serving
- * (dotfiles: 'deny').
+ * Builds a two-level storage path from the content hash, e.g.
+ *   /a1/b2/a1b2c3...ff.png
+ * Deriving the path from the hash is what makes deduplication possible: the
+ * same bytes always produce the same location. Nesting keeps any single
+ * directory small — a folder with 100k entries is slow on most file systems.
  */
-export const TEMP_DIR_NAME = '.tmp';
+export function buildStoredPath(hash: string, original_name: string): string {
+  const extension = path
+    .extname(original_name)
+    .toLowerCase()
+    .replace(/[^.a-z0-9]/g, '');
 
-export const HASH_ALGORITHM = 'sha256';
+  return `/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}${extension}`;
+}
 
-/** Characters per directory level, taken from the front of the hash. */
-export const UPLOAD_SEGMENT_LENGTH = 2;
+export function toAbsolutePath(stored_path: string): string {
+  return path.join(getUploadRoot(), stored_path);
+}
 
-/** How many nested directory levels a stored path has. */
-export const UPLOAD_PATH_DEPTH = 2;
+export function toPublicUrl(stored_path: string): string {
+  return `${UPLOAD_URL_PREFIX}${stored_path}`;
+}
 
-/** sha256 hex length — the stored file name. */
-const HASH_HEX_LENGTH = 64;
-
-export const ALLOWED_MIME_TYPES = [
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/gif',
-  'image/svg+xml',
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.ms-excel',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'text/plain',
-  'text/csv',
-  'text/markdown',
-  'application/zip',
-];
-
-/**
- * Matches the stored path format: /<2 hex>/<2 hex>/<64 hex><ext>
- * The directory segments are the first bytes of the hash, so identical
- * content always resolves to the same location. Anything that does not match
- * is rejected before it can reach the file system, which is what keeps `../`
- * out of delete and lookup requests.
- */
-export const STORED_PATH_REGEX = new RegExp(
-  // String.raw so the escaped dot stays an escaped dot instead of collapsing
-  // to "any character".
-  String.raw`^(?:/[0-9a-f]{${UPLOAD_SEGMENT_LENGTH}}){${UPLOAD_PATH_DEPTH}}/[0-9a-f]{${HASH_HEX_LENGTH}}(?:\.[A-Za-z0-9]{1,12})?$`,
-);
+export async function ensureDirectory(directory: string): Promise<void> {
+  await fs.mkdir(directory, { recursive: true });
+}

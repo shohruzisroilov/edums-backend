@@ -1,7 +1,5 @@
 import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
-// Relative, not the `@/` alias: the compiled JS in dist/ is run by plain node,
-// which does not resolve tsconfig path mappings.
 import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
 
 const SALT_ROUNDS = 10;

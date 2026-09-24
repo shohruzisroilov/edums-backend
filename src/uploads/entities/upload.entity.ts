@@ -5,13 +5,12 @@ import {
   AfterUpdate,
   Column,
   CreateDateColumn,
-  DeleteDateColumn,
   Entity,
   Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
 import { TokenType } from '../../common/types/auth.types';
-import { toPublicUrl } from '../config/upload_path.util';
+import { toPublicUrl } from '../config/upload.config';
 
 @Entity('uploads')
 export class UploadEntity {
@@ -75,10 +74,6 @@ export class UploadEntity {
   @ApiProperty()
   @CreateDateColumn()
   created_at: Date;
-
-  @ApiProperty({ nullable: true })
-  @DeleteDateColumn()
-  deleted_at: Date | null;
 
   /**
    * `url` is derived, not stored: the public prefix can change with the

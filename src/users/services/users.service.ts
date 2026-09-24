@@ -7,69 +7,40 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { Brackets, In, Not, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, Not, Repository } from 'typeorm';
+import { AccessService } from '../../access/services/access.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
-import {
-  ADMINISTRATOR_MANAGES,
-  SUPER_ADMIN_ROLE,
-  UserRole,
-} from '../../common/enums/user_role.enum';
-import { ActorScope, AuthTokenPayload } from '../../common/types/auth.types';
-import { EducationCenterEntity } from '../../education_centers/entities/education_center.entity';
-import { EducationEntity } from '../../educations/entities/education.entity';
+import { ActorAccess } from '../../common/types/auth.types';
+import { RoleEntity } from '../../roles/entities/role.entity';
+import { RolesService } from '../../roles/services/roles.service';
 import { UploadEntity } from '../../uploads/entities/upload.entity';
 import { UploadsService } from '../../uploads/services/uploads.service';
 import { UserEntity } from '../entities/user.entity';
-import { CreateOwnerDto } from '../dtos/create_owner.dto';
-import { CreateUserDto } from '../dtos/create_user.dto';
-import { ListUsersDto } from '../dtos/list_users.dto';
-import { UpdateUserDto } from '../dtos/update_user.dto';
+import { CreateUserDto, ListUsersDto, UpdateUserDto, UserProfileDto } from '../dtos/user.dto';
 
 const SALT_ROUNDS = 10;
 
-/** Everything a staff account needs apart from where it belongs. */
-type StaffProfileDto = Omit<CreateUserDto, 'role' | 'education_id' | 'education_center_ids'>;
+/** What an account may change about itself through /auth/me. */
+export type OwnProfileChanges = Partial<Pick<UserEntity, 'first_name' | 'last_name' | 'avatar_id'>>;
 
 @Injectable()
-export class UserService {
+export class UsersService {
   constructor(
     @InjectRepository(UserEntity)
     private readonly user_repository: Repository<UserEntity>,
-    // Repositories rather than the owning services: both of those modules
-    // already depend on this one, so injecting them back would close a cycle.
-    @InjectRepository(EducationEntity)
-    private readonly education_repository: Repository<EducationEntity>,
-    @InjectRepository(EducationCenterEntity)
-    private readonly center_repository: Repository<EducationCenterEntity>,
+    private readonly roles_service: RolesService,
     private readonly uploads_service: UploadsService,
   ) {}
 
-  async findAll(query: ListUsersDto): Promise<PaginatedResult<UserEntity>> {
-    return this.paginate(this.buildQuery(query), query);
-  }
+  /* ── Inside an education (/users) ──────────────────────────────────────── */
 
-  /**
-   * The staff an owner or administrator may look at. An owner sees the whole
-   * organisation; an administrator sees the roles below them in the branches
-   * they run. Anything wider belongs to the super admin endpoints.
-   */
-  async findAllForActor(
-    query: ListUsersDto,
-    actor: AuthTokenPayload,
-  ): Promise<PaginatedResult<UserEntity>> {
-    const qb = this.buildQuery(query);
-
-    await this.applyStaffScope(qb, actor);
-
-    return this.paginate(qb, query);
-  }
-
-  private buildQuery(query: ListUsersDto): SelectQueryBuilder<UserEntity> {
+  async findAll(query: ListUsersDto, access: ActorAccess): Promise<PaginatedResult<UserEntity>> {
     const qb = this.user_repository
       .createQueryBuilder('user')
       // eager relations do not apply to QueryBuilder, so join explicitly.
       .leftJoinAndSelect('user.avatar', 'avatar')
-      .leftJoinAndSelect('user.education_centers', 'education_centers');
+      .leftJoinAndSelect('user.roles', 'role')
+      .where('user.education_id = :education_id', { education_id: access.education_id });
 
     if (query.search) {
       qb.andWhere(
@@ -82,30 +53,17 @@ export class UserService {
         { search: `%${query.search}%` },
       );
     }
-    if (query.role) {
-      qb.andWhere('user.role = :role', { role: query.role });
-    }
-    if (query.education_id) {
-      qb.andWhere('user.education_id = :education_id', { education_id: query.education_id });
-    }
-    if (query.education_center_id) {
+    if (query.role_id) {
       // A separate alias from the selected join: filtering on the selected one
-      // would also trim the branch list shown for each matching user.
-      qb.innerJoin('user.education_centers', 'filter_center', 'filter_center.id = :center_id', {
-        center_id: query.education_center_id,
+      // would also trim the other roles shown for each matching user.
+      qb.innerJoin('user.roles', 'filter_role', 'filter_role.id = :role_id', {
+        role_id: query.role_id,
       });
     }
     if (query.is_active !== undefined) {
       qb.andWhere('user.is_active = :is_active', { is_active: query.is_active });
     }
 
-    return qb;
-  }
-
-  private async paginate(
-    qb: SelectQueryBuilder<UserEntity>,
-    query: ListUsersDto,
-  ): Promise<PaginatedResult<UserEntity>> {
     const [data, count] = await qb
       .orderBy('user.created_at', 'DESC')
       .take(query.limit)
@@ -115,10 +73,11 @@ export class UserService {
     return paginated(data, count, query);
   }
 
-  async findOne(id: string): Promise<UserEntity> {
+  /** One account of the education. Another education's account is a 404. */
+  async findOne(id: string, education_id: string): Promise<UserEntity> {
     const user = await this.user_repository.findOne({
-      where: { id },
-      relations: { education: true, education_centers: true },
+      where: { id, education_id },
+      relations: { roles: true },
     });
 
     if (!user) {
@@ -128,174 +87,28 @@ export class UserService {
     return user;
   }
 
-  /**
-   * Login lookup. `password` is `select: false`, so it has to be requested
-   * explicitly — this is the only place that reads it.
-   */
-  findForAuth(phone_number: string): Promise<UserEntity | null> {
-    return (
-      this.user_repository
-        .createQueryBuilder('user')
-        .addSelect('user.password')
-        // eager relations do not apply to QueryBuilder, so the login response
-        // would otherwise carry no avatar and no branch list.
-        .leftJoinAndSelect('user.avatar', 'avatar')
-        .leftJoinAndSelect('user.education_centers', 'education_centers')
-        .where('user.phone_number = :phone_number', { phone_number })
-        .getOne()
-    );
+  async create(dto: CreateUserDto, access: ActorAccess): Promise<UserEntity> {
+    await this.assertWithinUserLimit(access);
+    const roles = await this.roles_service.findAssignable(dto.role_ids, access);
+
+    return this.insert(dto, access.education_id, roles);
   }
 
-  /**
-   * The branches a staff account is responsible for. Empty for an owner,
-   * whose scope is the whole education rather than a list of branches.
-   *
-   * Read from the database rather than from the token: revoking a branch has
-   * to take effect at once, not whenever the token happens to expire.
-   */
-  async findCenterIds(user_id: string): Promise<string[]> {
-    const centers = await this.center_repository.find({
-      where: { staff: { id: user_id } },
-      select: { id: true },
-    });
+  async update(id: string, dto: UpdateUserDto, access: ActorAccess): Promise<UserEntity> {
+    const user = await this.findManaged(id, access);
+    const is_self = user.id === access.user_id;
 
-    return centers.map((center) => center.id);
-  }
+    const next_roles = dto.role_ids
+      ? await this.resolveRoleChange(user, dto.role_ids, access, is_self)
+      : user.roles;
+    const next_active = dto.is_active ?? user.is_active;
 
-  /**
-   * How wide this actor reaches. Every module that has to isolate tenants
-   * asks here rather than reading the token, so the rule lives in one place
-   * and a branch taken away from someone applies at once.
-   */
-  async resolveScope(actor: AuthTokenPayload): Promise<ActorScope> {
-    if (actor.type === SUPER_ADMIN_ROLE) {
-      return { kind: 'all' };
+    if (is_self && next_active !== user.is_active) {
+      throw new ForbiddenException('Ozingizni faolsizlantira olmaysiz');
     }
-
-    if (!actor.education_id) {
-      throw new ForbiddenException('Hisob hech qaysi talim tashkilotiga biriktirilmagan');
+    if (next_active && !user.is_active) {
+      await this.assertWithinUserLimit(access);
     }
-
-    if (actor.role === UserRole.OWNER) {
-      return { kind: 'education', education_id: actor.education_id };
-    }
-
-    return {
-      kind: 'branches',
-      education_id: actor.education_id,
-      center_ids: await this.assertHasBranches(actor),
-    };
-  }
-
-  /**
-   * Internal: every entry point below decides the role and the placement
-   * itself, so nothing outside this service gets to pick them from a request
-   * body.
-   */
-  private async create(dto: CreateUserDto): Promise<UserEntity> {
-    await this.assertPhoneIsFree(dto.phone_number);
-
-    if (dto.avatar_id) {
-      await this.uploads_service.assertExists(dto.avatar_id);
-    }
-
-    const { education_id, centers } = await this.resolvePlacement(dto);
-
-    const user = this.user_repository.create({
-      ...dto,
-      education_id,
-      education_centers: centers,
-      avatar_id: dto.avatar_id ?? null,
-      password: await bcrypt.hash(dto.password, SALT_ROUNDS),
-    });
-
-    const saved = await this.user_repository.save(user);
-
-    return this.withoutPassword(saved);
-  }
-
-  /**
-   * The only account the super admin creates directly, through /api/users.
-   * Neither the role nor a branch list is part of the request: an owner is
-   * always an owner, and always covers the whole education rather than any
-   * one branch of it.
-   */
-  createOwner(dto: CreateOwnerDto): Promise<UserEntity> {
-    return this.createForEducation(dto, dto.education_id, UserRole.OWNER);
-  }
-
-  /**
-   * Used by the educations module for an owner: the account spans every
-   * branch the organisation has, so none is attached.
-   */
-  createForEducation(
-    dto: StaffProfileDto,
-    education_id: string,
-    role: UserRole,
-  ): Promise<UserEntity> {
-    return this.create({ ...dto, role, education_id });
-  }
-
-  /**
-   * Used by the education centers module for branch staff. The education is
-   * derived from the branch, so the two can never disagree.
-   */
-  createForCenter(
-    dto: StaffProfileDto,
-    education_center_id: string,
-    role: UserRole,
-  ): Promise<UserEntity> {
-    return this.create({ ...dto, role, education_center_ids: [education_center_id] });
-  }
-
-  /** Makes an existing branch account responsible for one more branch. */
-  async attachCenter(user_id: string, center: EducationCenterEntity): Promise<UserEntity> {
-    const user = await this.findOne(user_id);
-
-    if (user.role === UserRole.OWNER) {
-      throw new BadRequestException('Owner filialga biriktirilmaydi — u barchasini qamraydi');
-    }
-    if (user.education_id !== center.education_id) {
-      throw new BadRequestException('Xodim boshqa tashkilotga tegishli');
-    }
-
-    if (!user.education_centers.some((existing) => existing.id === center.id)) {
-      await this.user_repository
-        .createQueryBuilder()
-        .relation(UserEntity, 'education_centers')
-        .of(user_id)
-        .add(center.id);
-    }
-
-    return this.findOne(user_id);
-  }
-
-  /** Removes a branch from an account, refusing to leave it with none. */
-  async detachCenter(user_id: string, center_id: string): Promise<UserEntity> {
-    const user = await this.findOne(user_id);
-
-    if (!user.education_centers.some((center) => center.id === center_id)) {
-      throw new NotFoundException('Xodim bu filialga biriktirilmagan');
-    }
-    if (user.education_centers.length === 1) {
-      // An account with no branches can reach nothing, which reads as a bug
-      // rather than as a deliberate state. Deleting the account says it.
-      throw new BadRequestException(
-        'Bu xodimning yagona filiali — uzish orniga hisobni ochirish kerak',
-      );
-    }
-
-    await this.user_repository
-      .createQueryBuilder()
-      .relation(UserEntity, 'education_centers')
-      .of(user_id)
-      .remove(center_id);
-
-    return this.findOne(user_id);
-  }
-
-  async update(id: string, dto: UpdateUserDto): Promise<UserEntity> {
-    const user = await this.findOne(id);
 
     if (dto.phone_number && dto.phone_number !== user.phone_number) {
       await this.assertPhoneIsFree(dto.phone_number, id);
@@ -304,231 +117,283 @@ export class UserService {
       await this.uploads_service.assertExists(dto.avatar_id);
     }
 
-    Object.assign(user, dto);
-
-    // `avatar` is eager, so it is already loaded — and on save TypeORM lets the
-    // loaded relation object win over the FK column. Setting only avatar_id
-    // (to null, say) would therefore be silently undone; both have to move.
-    if ('avatar_id' in dto) {
-      user.avatar = dto.avatar_id ? ({ id: dto.avatar_id } as UploadEntity) : null;
+    // Losing the last active owner would leave the education with nobody who
+    // can hand the Owner role to anyone again.
+    const stays_owner = AccessService.hasOwnerRole(next_roles) && next_active;
+    if (AccessService.hasOwnerRole(user.roles) && user.is_active && !stays_owner) {
+      await this.assertAnotherActiveOwner(user);
     }
 
-    if (dto.password) {
-      user.password = await bcrypt.hash(dto.password, SALT_ROUNDS);
-    }
+    if (dto.first_name !== undefined) user.first_name = dto.first_name;
+    if (dto.last_name !== undefined) user.last_name = dto.last_name;
+    if (dto.phone_number !== undefined) user.phone_number = dto.phone_number;
+    if ('avatar_id' in dto) this.setAvatar(user, dto.avatar_id ?? null);
+    user.is_active = next_active;
+    user.roles = next_roles;
 
     await this.user_repository.save(user);
 
-    // Re-read so the response carries the full avatar row, not the id stub.
-    return this.findOne(id);
+    return this.findOne(id, access.education_id);
   }
 
-  async remove(id: string): Promise<void> {
-    const user = await this.findOne(id);
+  /**
+   * Sets a new password for someone else. There is no reading counterpart on
+   * purpose: the stored value is a bcrypt hash and is never selected.
+   */
+  async resetPassword(id: string, password: string, access: ActorAccess): Promise<UserEntity> {
+    const user = await this.findManaged(id, access);
+
+    if (user.id === access.user_id) {
+      throw new ForbiddenException('Oz parolingizni profil orqali ozgartiring');
+    }
+
+    await this.user_repository.update(user.id, {
+      password: await bcrypt.hash(password, SALT_ROUNDS),
+    });
+
+    return this.findOne(id, access.education_id);
+  }
+
+  async remove(id: string, access: ActorAccess): Promise<void> {
+    const user = await this.findManaged(id, access);
+
+    if (user.id === access.user_id) {
+      throw new ForbiddenException('Ozingizni ochira olmaysiz');
+    }
+    if (AccessService.hasOwnerRole(user.roles) && user.is_active) {
+      await this.assertAnotherActiveOwner(user);
+    }
+
     await this.user_repository.softRemove(user);
   }
 
-  /** Reads one staff account, refusing the ones the actor may not manage. */
-  async findOneForActor(id: string, actor: AuthTokenPayload): Promise<UserEntity> {
-    const user = await this.findOne(id);
+  /* ── Super admin (/educations/:id/owners) ──────────────────────────────── */
 
-    await this.assertManageable(user, actor);
+  async createOwner(
+    education_id: string,
+    dto: Omit<UserProfileDto, 'avatar_id'>,
+  ): Promise<UserEntity> {
+    const owner_role = await this.roles_service.findOwnerRole(education_id);
+
+    return this.insert(dto, education_id, [owner_role]);
+  }
+
+  findOwners(education_id: string): Promise<UserEntity[]> {
+    return this.user_repository
+      .createQueryBuilder('user')
+      .leftJoinAndSelect('user.avatar', 'avatar')
+      .leftJoinAndSelect('user.roles', 'role')
+      .innerJoin('user.roles', 'owner_role', 'owner_role.is_system = true')
+      .where('user.education_id = :education_id', { education_id })
+      .orderBy('user.created_at', 'ASC')
+      .getMany();
+  }
+
+  async resetOwnerPassword(
+    education_id: string,
+    user_id: string,
+    password: string,
+  ): Promise<UserEntity> {
+    const user = await this.findOne(user_id, education_id);
+
+    // The super admin reaches owners only; everyone else is the education's
+    // own business.
+    if (!AccessService.hasOwnerRole(user.roles)) {
+      throw new NotFoundException(`Owner with id ${user_id} not found`);
+    }
+
+    await this.user_repository.update(user.id, {
+      password: await bcrypt.hash(password, SALT_ROUNDS),
+    });
+
+    return this.findOne(user_id, education_id);
+  }
+
+  /* ── The account itself (/auth) ────────────────────────────────────────── */
+
+  /**
+   * Login lookup. `password` is `select: false`, so it has to be requested
+   * explicitly — this and changeOwnPassword are the only places that read it.
+   */
+  findForAuth(phone_number: string): Promise<UserEntity | null> {
+    return this.user_repository
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('user.phone_number = :phone_number', { phone_number })
+      .getOne();
+  }
+
+  /** Everything /auth/me reports: the education and each role's permissions. */
+  async findOwnProfile(id: string): Promise<UserEntity> {
+    const user = await this.user_repository.findOne({
+      where: { id },
+      relations: { education: true, roles: { permissions: true } },
+    });
+
+    if (!user) {
+      throw new NotFoundException(`User with id ${id} not found`);
+    }
 
     return user;
   }
 
-  async removeForActor(id: string, actor: AuthTokenPayload): Promise<void> {
-    const user = await this.findOneForActor(id, actor);
+  async updateOwnProfile(id: string, changes: OwnProfileChanges): Promise<UserEntity> {
+    const user = await this.findOwnProfile(id);
 
-    await this.user_repository.softRemove(user);
-  }
+    if (changes.avatar_id) {
+      await this.uploads_service.assertExists(changes.avatar_id);
+    }
 
-  /**
-   * Sets a new password. There is no reading counterpart on purpose: the
-   * stored value is a bcrypt hash and is never selected, so a password can be
-   * replaced but never shown.
-   */
-  async resetPassword(id: string, password: string, actor: AuthTokenPayload): Promise<UserEntity> {
-    const user = await this.findOneForActor(id, actor);
-
-    user.password = await bcrypt.hash(password, SALT_ROUNDS);
+    if (changes.first_name !== undefined) user.first_name = changes.first_name;
+    if (changes.last_name !== undefined) user.last_name = changes.last_name;
+    if ('avatar_id' in changes) this.setAvatar(user, changes.avatar_id ?? null);
 
     await this.user_repository.save(user);
 
-    return this.findOne(id);
+    return this.findOwnProfile(id);
   }
 
-  /** Narrows a staff listing to what the actor is allowed to see. */
-  private async applyStaffScope(
-    qb: SelectQueryBuilder<UserEntity>,
-    actor: AuthTokenPayload,
-  ): Promise<void> {
-    if (actor.type === SUPER_ADMIN_ROLE) {
-      return;
+  async changeOwnPassword(id: string, current: string, next: string): Promise<void> {
+    const user = await this.user_repository
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('user.id = :id', { id })
+      .getOne();
+
+    // 400, not 401: a wrong current password must not log the user out.
+    if (!user || !(await bcrypt.compare(current, user.password))) {
+      throw new BadRequestException('Joriy parol notogri');
     }
 
-    if (!actor.education_id) {
-      throw new ForbiddenException('Hisob hech qaysi talim tashkilotiga biriktirilmagan');
+    await this.user_repository.update(id, { password: await bcrypt.hash(next, SALT_ROUNDS) });
+  }
+
+  /* ── Internals ─────────────────────────────────────────────────────────── */
+
+  private async insert(
+    dto: Omit<UserProfileDto, 'avatar_id'> & { avatar_id?: string | null },
+    education_id: string,
+    roles: RoleEntity[],
+  ): Promise<UserEntity> {
+    await this.assertPhoneIsFree(dto.phone_number);
+
+    if (dto.avatar_id) {
+      await this.uploads_service.assertExists(dto.avatar_id);
     }
 
-    qb.andWhere('user.education_id = :scope_education_id', {
-      scope_education_id: actor.education_id,
+    const saved = await this.user_repository.save(
+      this.user_repository.create({
+        first_name: dto.first_name,
+        last_name: dto.last_name,
+        phone_number: dto.phone_number,
+        password: await bcrypt.hash(dto.password, SALT_ROUNDS),
+        avatar_id: dto.avatar_id ?? null,
+        education_id,
+        roles,
+      }),
+    );
+
+    return this.findOne(saved.id, education_id);
+  }
+
+  /**
+   * Loads an account the actor is about to change, refusing the ones they may
+   * not touch. Roles come with their permissions, which the check needs.
+   */
+  private async findManaged(id: string, access: ActorAccess): Promise<UserEntity> {
+    const user = await this.user_repository.findOne({
+      where: { id, education_id: access.education_id },
+      relations: { roles: { permissions: true } },
     });
 
-    if (actor.role === UserRole.OWNER) {
-      return;
+    if (!user) {
+      throw new NotFoundException(`User with id ${id} not found`);
     }
 
-    if (actor.role !== UserRole.ADMINISTRATOR) {
-      throw new ForbiddenException('Bu amal uchun ruxsat yoq');
-    }
+    this.assertCanManage(user, access);
 
-    const center_ids = await this.assertHasBranches(actor);
-
-    // Anyone working in a branch the administrator runs, even if they also
-    // work elsewhere: seeing a colleague is not the same as being able to
-    // change their account, which assertManageable judges more strictly.
-    qb.innerJoin('user.education_centers', 'scope_center', 'scope_center.id IN (:...scope_ids)', {
-      scope_ids: center_ids,
-    }).andWhere('user.role IN (:...manageable)', { manageable: [...ADMINISTRATOR_MANAGES] });
+    return user;
   }
 
   /**
-   * Whether the actor may change or remove this account.
-   *
-   * Owners are left out of both roles deliberately: an owner is created and
-   * removed through the super admin endpoints, so no one inside the
-   * organisation can delete the organisation out from under itself.
+   * Nobody manages someone who can do more than they can: otherwise a user
+   * with users.update could reset an owner's password and log in as them.
    */
-  private async assertManageable(user: UserEntity, actor: AuthTokenPayload): Promise<void> {
-    if (actor.type === SUPER_ADMIN_ROLE) {
+  private assertCanManage(user: UserEntity, access: ActorAccess): void {
+    if (access.is_owner) {
       return;
     }
 
-    // 404 rather than 403 for anything outside the actor's organisation:
-    // confirming the row exists would leak that another one has this account.
-    const not_found = new NotFoundException(`User with id ${user.id} not found`);
-
-    if (!actor.education_id || user.education_id !== actor.education_id) {
-      throw not_found;
+    if (AccessService.hasOwnerRole(user.roles)) {
+      throw new ForbiddenException('Owner hisobini faqat owner boshqaradi');
     }
 
-    if (actor.role === UserRole.OWNER) {
-      if (user.role === UserRole.OWNER) {
-        throw new ForbiddenException('Owner hisobini faqat super admin boshqaradi');
+    if (!AccessService.covers(access, AccessService.permissionsOf(user.roles))) {
+      throw new ForbiddenException('Bu foydalanuvchining ruxsatlari sizdagidan keng');
+    }
+  }
+
+  /**
+   * The roles the account will have after the change. An account may not
+   * change its own roles — resending the same set is fine, so a form that
+   * always submits every field still works on one's own row.
+   */
+  private async resolveRoleChange(
+    user: UserEntity,
+    role_ids: string[],
+    access: ActorAccess,
+    is_self: boolean,
+  ): Promise<RoleEntity[]> {
+    if (is_self) {
+      const current = new Set(user.roles.map((role) => role.id));
+      const requested = new Set(role_ids);
+      const unchanged =
+        current.size === requested.size && [...requested].every((id) => current.has(id));
+
+      if (!unchanged) {
+        throw new ForbiddenException('Oz rollaringizni ozgartira olmaysiz');
       }
+
+      return user.roles;
+    }
+
+    return this.roles_service.findAssignable(role_ids, access);
+  }
+
+  /**
+   * The tariff's cap on active accounts. Only adding one is refused: a
+   * downgrade never locks out people who are already there.
+   */
+  private async assertWithinUserLimit(access: ActorAccess): Promise<void> {
+    const limit = access.subscription.max_users;
+
+    if (limit === null) {
       return;
     }
 
-    if (actor.role !== UserRole.ADMINISTRATOR) {
-      throw new ForbiddenException('Bu amal uchun ruxsat yoq');
-    }
+    const active = await this.user_repository.count({
+      where: { education_id: access.education_id, is_active: true },
+    });
 
-    if (!(ADMINISTRATOR_MANAGES as readonly UserRole[]).includes(user.role)) {
-      throw new ForbiddenException('Administrator faqat teacher hisoblarini boshqaradi');
-    }
-
-    const [actor_centers, user_centers] = await Promise.all([
-      this.assertHasBranches(actor),
-      this.findCenterIds(user.id),
-    ]);
-
-    if (!user_centers.length || !user_centers.every((id) => actor_centers.includes(id))) {
-      // Subset, not overlap: a teacher who also works in a branch this
-      // administrator does not run would otherwise be removed out of that
-      // branch too.
+    if (active >= limit) {
       throw new ForbiddenException(
-        'Bu xodim administrator yuritmaydigan filialda ham ishlaydi — uni owner boshqaradi',
+        `Tarif limiti: ko'pi bilan ${limit} ta faol foydalanuvchi. Kattaroq tarifga o'ting`,
       );
     }
   }
 
-  private async assertHasBranches(actor: AuthTokenPayload): Promise<string[]> {
-    const center_ids = await this.findCenterIds(actor.id);
-
-    if (!center_ids.length) {
-      throw new ForbiddenException('Hisob hech qaysi filialga biriktirilmagan');
-    }
-
-    return center_ids;
-  }
-
-  async countByRole(): Promise<Record<string, number>> {
-    const rows: Array<{ role: string; count: string }> = await this.user_repository
+  private async assertAnotherActiveOwner(user: UserEntity): Promise<void> {
+    const exists = await this.user_repository
       .createQueryBuilder('user')
-      .select('user.role', 'role')
-      .addSelect('COUNT(*)', 'count')
-      .groupBy('user.role')
-      .getRawMany();
+      .innerJoin('user.roles', 'role', 'role.is_system = true')
+      .where('user.education_id = :education_id', { education_id: user.education_id })
+      .andWhere('user.is_active = true')
+      .andWhere('user.id != :id', { id: user.id })
+      .getExists();
 
-    // Every role appears in the response, including the ones with no users,
-    // so the dashboard does not have to guess which keys are missing.
-    const totals = Object.fromEntries(Object.values(UserRole).map((role) => [role, 0]));
-    for (const row of rows) {
-      totals[row.role] = Number(row.count);
+    if (!exists) {
+      throw new ForbiddenException('Markazda kamida bitta faol owner qolishi kerak');
     }
-
-    return totals;
-  }
-
-  /**
-   * Where the account belongs. An owner is attached to the education itself;
-   * a branch role is attached to one or more branches, and the education is
-   * read off those branches rather than trusted from the request.
-   */
-  private async resolvePlacement(
-    dto: CreateUserDto,
-  ): Promise<{ education_id: string; centers: EducationCenterEntity[] }> {
-    if (dto.role === UserRole.OWNER) {
-      if (dto.education_center_ids?.length) {
-        throw new BadRequestException('Owner filialga biriktirilmaydi — u barchasini qamraydi');
-      }
-      if (!dto.education_id) {
-        throw new BadRequestException('owner uchun education_id yuborilishi shart');
-      }
-
-      const exists = await this.education_repository.exists({ where: { id: dto.education_id } });
-
-      if (!exists) {
-        throw new NotFoundException(`Education with id ${dto.education_id} not found`);
-      }
-
-      return { education_id: dto.education_id, centers: [] };
-    }
-
-    const requested_ids = dto.education_center_ids ?? [];
-
-    if (!requested_ids.length) {
-      throw new BadRequestException(
-        'administrator va teacher uchun education_center_ids yuborilishi shart',
-      );
-    }
-
-    const unique_ids = [...new Set(requested_ids)];
-    const centers = await this.center_repository.find({ where: { id: In(unique_ids) } });
-
-    if (centers.length !== unique_ids.length) {
-      const found = new Set(centers.map((center) => center.id));
-      const missing = unique_ids.filter((id) => !found.has(id));
-
-      throw new NotFoundException(`Education center with id ${missing[0]} not found`);
-    }
-
-    // One account cannot straddle two organisations: its education_id, and
-    // therefore its whole tenant scope, would be ambiguous.
-    const education_ids = new Set(centers.map((center) => center.education_id));
-
-    if (education_ids.size > 1) {
-      throw new BadRequestException('Barcha filiallar bitta tashkilotga tegishli bolishi kerak');
-    }
-
-    const [education_id] = [...education_ids];
-
-    if (dto.education_id && dto.education_id !== education_id) {
-      throw new BadRequestException('education_id filiallarning tashkilotiga mos kelmaydi');
-    }
-
-    return { education_id, centers };
   }
 
   private async assertPhoneIsFree(phone_number: string, exclude_id?: string): Promise<void> {
@@ -542,9 +407,13 @@ export class UserService {
     }
   }
 
-  /** `select: false` only applies to reads; a saved instance still holds it. */
-  private withoutPassword(user: UserEntity): UserEntity {
-    delete (user as Partial<UserEntity>).password;
-    return user;
+  /**
+   * `avatar` is eager, so it is already loaded — and on save TypeORM lets the
+   * loaded relation object win over the FK column. Setting only avatar_id
+   * (to null, say) would therefore be silently undone; both have to move.
+   */
+  private setAvatar(user: UserEntity, avatar_id: string | null): void {
+    user.avatar_id = avatar_id;
+    user.avatar = avatar_id ? ({ id: avatar_id } as UploadEntity) : null;
   }
 }

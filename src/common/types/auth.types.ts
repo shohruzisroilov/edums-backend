@@ -1,30 +1,30 @@
-import { UserRole } from '../enums/user_role.enum';
+import type { PermissionKey } from '../../permissions/permissions.catalog';
+import type { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 
 export type TokenType = 'super_admin' | 'user';
 
+/**
+ * What the JWT carries. Roles and permissions are deliberately absent: they
+ * are read from the database on every request (AccessService), so taking a
+ * permission away works immediately instead of when the token expires.
+ */
 export interface AuthTokenPayload {
   id: string;
   phone_number: string;
   type: TokenType;
-  /** Absent for super admins, who are not bound to a single organisation. */
-  role?: UserRole;
-  /** The tenant. Set for every staff token; absent for super admins. */
+  /** The tenant. Set for every user token; absent for super admins. */
   education_id?: string;
 }
 
-export interface RequestWithUser {
-  user: AuthTokenPayload;
-}
-
 /**
- * How wide an actor's reach is, resolved from the database rather than from
- * the token so that a revoked branch applies on the next request.
- *
- * `all` is the super admin, `education` is an owner across every branch their
- * organisation has, `branches` is a branch role limited to the ones it is
- * assigned to.
+ * A user's effective reach, resolved fresh for the request by PermissionsGuard
+ * and read in handlers through @CurrentAccess().
  */
-export type ActorScope =
-  | { kind: 'all' }
-  | { kind: 'education'; education_id: string }
-  | { kind: 'branches'; education_id: string; center_ids: string[] };
+export interface ActorAccess {
+  user_id: string;
+  education_id: string;
+  /** Holds the system Owner role, and with it every permission. */
+  is_owner: boolean;
+  permissions: ReadonlySet<PermissionKey>;
+  subscription: SubscriptionStatusDto;
+}

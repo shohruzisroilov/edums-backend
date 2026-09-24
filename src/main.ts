@@ -8,7 +8,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { promises as fs } from 'fs';
 import { AppModule } from './app.module';
 import { BEARER_AUTH_NAME } from './common/constants';
-import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
+import { AllExceptionsFilter } from './common/filters/all_exceptions.filter';
 import { getJwtSecret, getNodeEnv } from './config/env.config';
 import { UPLOAD_URL_PREFIX, getUploadRoot } from './uploads/config/upload.config';
 
@@ -64,17 +64,15 @@ async function bootstrap() {
     // Tag order here is the order the groups appear in Swagger UI.
     .addTag('Health', 'Servis va baza holati')
     .addTag('Super Admin', 'Super admin autentifikatsiyasi')
-    .addTag('Auth', 'Xodimlar logini (owner / administrator / teacher)')
-    .addTag('Tariffs (Super Admin)', 'Tariflarni boshqarish')
-    .addTag('Educations (Super Admin)', 'Ta’lim tashkilotlari, obunalar va ularning adminlari')
-    .addTag('Education Centers', 'Tashkilot markazlari (filiallar) va ularning xodimlari')
-    .addTag('Users (Super Admin)', 'Xodim hisoblarini boshqarish')
-    .addTag('Staff', 'Tashkilot ichida xodim hisoblari: royxat, parol tiklash, ochirish')
-    .addTag('Courses', 'Kurslar — tashkilot darajasida, barcha filiallar uchun umumiy')
-    .addTag('Groups', 'Guruhlar — kurs, dars kunlari, vaqti va oqituvchisi')
-    .addTag('Students', 'Oquvchilar — login qilmaydi, guruhga yoziladi')
-    .addTag('Statistics (Super Admin)', 'Tizim statistikasi')
+    .addTag('Educations (Super Admin)', 'Oquv markazlar va ularning ownerlari')
+    .addTag('Auth', 'Royxatdan otish, login va profil')
+    .addTag('Permissions', 'Ruxsatlar katalogi')
+    .addTag('Roles', 'Markaz rollari — dinamik, ruxsatlar toplami')
+    .addTag('Users', 'Markaz foydalanuvchilari va ularning rollari')
     .addTag('Uploads', 'Fayl yuklash va boshqarish')
+    .addTag('Tariffs', 'Pulli tariflar — ochiq royxat va super admin boshqaruvi')
+    .addTag('Billing', 'Markaz obunasi va tarif tanlash (tolov sorovlari)')
+    .addTag('Payment requests (Super Admin)', 'Tolovlarni tasdiqlash yoki rad etish')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

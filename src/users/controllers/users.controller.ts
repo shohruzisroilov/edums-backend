@@ -13,6 +13,9 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentAccess } from '../../access/decorators/current_access.decorator';
+import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiAuthErrors,
@@ -21,82 +24,108 @@ import {
   ApiPaginatedResponse,
 } from '../../common/decorators/api_response.decorator';
 import { MessageResponseDto } from '../../common/dtos/error_response.dto';
-import { SuperAdminAuthGuard } from '../../super_admin/guards/super_admin_auth.guard';
-import { UserService } from '../services/users.service';
+import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
+import { ActorAccess } from '../../common/types/auth.types';
+import { UsersService } from '../services/users.service';
 import { UserEntity } from '../entities/user.entity';
-import { CreateOwnerDto } from '../dtos/create_owner.dto';
-import { ListUsersDto } from '../dtos/list_users.dto';
-import { UpdateUserDto } from '../dtos/update_user.dto';
+import { CreateUserDto, ListUsersDto, UpdateUserDto, ResetPasswordDto } from '../dtos/user.dto';
 
-@ApiTags('Users (Super Admin)')
+/**
+ * Accounts of the caller's own education. Every query is scoped by the
+ * education on the caller's account; another education's user is a 404.
+ */
+@ApiTags('Users')
 @ApiBearerAuth(BEARER_AUTH_NAME)
 @ApiAuthErrors()
-@UseGuards(SuperAdminAuthGuard)
+@ApiErrorResponses([403, 'Ruxsat yetmaydi'])
+@UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
-export class UserController {
-  constructor(private readonly user_service: UserService) {}
+export class UsersController {
+  constructor(private readonly users_service: UsersService) {}
 
   @Get()
+  @RequirePermissions('users.view')
   @ApiOperation({
     summary: 'Foydalanuvchilar royxati',
-    description: 'Ism/familiya/telefon boyicha qidiruv; rol, tashkilot va markaz boyicha filter.',
+    description: 'Ism/familiya/telefon boyicha qidiruv; rol va holat boyicha filter.',
   })
   @ApiPaginatedResponse(UserEntity)
-  async findAll(@Query() query: ListUsersDto) {
-    return this.user_service.findAll(query);
+  findAll(@Query() query: ListUsersDto, @CurrentAccess() access: ActorAccess) {
+    return this.users_service.findAll(query, access);
   }
 
   @Get(':id')
+  @RequirePermissions('users.view')
   @ApiOperation({ summary: 'Foydalanuvchini ID boyicha olish' })
   @ApiDataResponse(UserEntity)
   @ApiErrorResponses([404, 'User not found'])
-  async findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return { success: true, data: await this.user_service.findOne(id) };
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
+    return { success: true, data: await this.users_service.findOne(id, access.education_id) };
   }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @RequirePermissions('users.create')
   @ApiOperation({
-    summary: 'Yangi owner yaratish',
+    summary: 'Yangi foydalanuvchi qoshish',
     description:
-      'Super admin faqat owner qoshadi — role avtomatik owner, faqat education_id ' +
-      'yuboriladi. Owner butun tashkilotni, ya’ni barcha filiallarni qamraydi, ' +
-      'shuning uchun unga filial biriktirilmaydi. Administrator va teacher hisoblari ' +
-      'tashkilot ichida — POST /api/education_centers/:id/staff orqali ochiladi.',
+      'Kamida bitta rol. Ozingizda yoq ruxsatli rolni biriktira olmaysiz; ' +
+      'Owner rolini faqat owner biriktiradi.',
   })
-  @ApiDataResponse(UserEntity, { status: 201, description: 'Owner yaratildi' })
-  @ApiErrorResponses(
-    [400, 'Validatsiya xatosi yoki education_id korsatilmagan'],
-    [404, 'Education topilmadi'],
-    [409, 'Bu telefon raqami band'],
-  )
-  async create(@Body() dto: CreateOwnerDto) {
-    return { success: true, data: await this.user_service.createOwner(dto) };
+  @ApiDataResponse(UserEntity, { status: 201, description: 'Foydalanuvchi yaratildi' })
+  @ApiErrorResponses([400, 'Validatsiya xatosi yoki rol topilmadi'], [409, 'Telefon band'])
+  async create(@Body() dto: CreateUserDto, @CurrentAccess() access: ActorAccess) {
+    return { success: true, data: await this.users_service.create(dto, access) };
   }
 
   @Patch(':id')
+  @RequirePermissions('users.update')
   @ApiOperation({
     summary: 'Foydalanuvchini tahrirlash',
     description:
-      'role, education_id va filial biriktiruvi bu yerda ozgartirilmaydi — filiallar ' +
-      '/api/education_centers/:id/staff/:user_id orqali boshqariladi.',
+      'role_ids yuborilsa, rollar toliq almashtiriladi. Oz rollaringiz va holatingizni ' +
+      'ozgartira olmaysiz. Markazda kamida bitta faol owner qolishi shart.',
   })
   @ApiDataResponse(UserEntity, { description: 'Foydalanuvchi yangilandi' })
   @ApiErrorResponses(
-    [400, 'Validatsiya xatosi'],
+    [400, 'Validatsiya xatosi yoki rol topilmadi'],
     [404, 'User not found'],
-    [409, 'Bu telefon raqami band'],
+    [409, 'Telefon band'],
   )
-  async update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto) {
-    return { success: true, data: await this.user_service.update(id, dto) };
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserDto,
+    @CurrentAccess() access: ActorAccess,
+  ) {
+    return { success: true, data: await this.users_service.update(id, dto, access) };
+  }
+
+  @Patch(':id/password')
+  @RequirePermissions('users.update')
+  @ApiOperation({
+    summary: 'Foydalanuvchi parolini tiklash',
+    description: 'Eski parolni korish mumkin emas — u bcrypt hash sifatida saqlanadi.',
+  })
+  @ApiDataResponse(UserEntity, { description: 'Parol yangilandi' })
+  @ApiErrorResponses([400, 'Validatsiya xatosi'], [404, 'User not found'])
+  async resetPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResetPasswordDto,
+    @CurrentAccess() access: ActorAccess,
+  ) {
+    return {
+      success: true,
+      data: await this.users_service.resetPassword(id, dto.password, access),
+    };
   }
 
   @Delete(':id')
+  @RequirePermissions('users.delete')
   @ApiOperation({ summary: 'Foydalanuvchini ochirish', description: 'Soft delete.' })
   @ApiDataResponse(MessageResponseDto, { description: 'Foydalanuvchi ochirildi' })
   @ApiErrorResponses([404, 'User not found'])
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
-    await this.user_service.remove(id);
+  async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
+    await this.users_service.remove(id, access);
 
     return { success: true, message: 'User deleted' };
   }
