@@ -8,6 +8,7 @@ import { EducationsModule } from './educations/educations.module';
 import { HealthModule } from './health/health.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { RolesModule } from './roles/roles.module';
+import { SmsModule } from './sms/sms.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { SuperAdminModule } from './super_admin/super_admin.module';
 import { TariffsModule } from './tariffs/tariffs.module';
@@ -31,6 +32,7 @@ import { UsersModule } from './users/users.module';
     TariffsModule,
     SubscriptionsModule,
     BillingModule,
+    SmsModule,
   ],
 })
 export class AppModule {}

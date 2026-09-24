@@ -50,23 +50,3 @@ export function getTrialDays(): number {
 export function getPaymentInstructions(): string {
   return process.env.PAYMENT_INSTRUCTIONS || '';
 }
-
-export type SmsDriver = 'eskiz' | 'console';
-
-/**
- * `console` prints codes to the server log instead of sending them — for
- * local development without an Eskiz account. Refused in production, where
- * it would let anyone register with any number.
- */
-export function getSmsDriver(): SmsDriver {
-  const driver = (process.env.SMS_DRIVER || 'console') as SmsDriver;
-
-  if (driver !== 'eskiz' && driver !== 'console') {
-    throw new Error(`Unknown SMS_DRIVER: ${driver}`);
-  }
-  if (driver === 'console' && isProduction()) {
-    throw new Error('SMS_DRIVER=console is not allowed when NODE_ENV=production');
-  }
-
-  return driver;
-}
