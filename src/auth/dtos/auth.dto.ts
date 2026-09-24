@@ -4,7 +4,6 @@ import {
   IsOptional,
   IsString,
   IsUUID,
-  Length,
   Matches,
   MaxLength,
   MinLength,
@@ -150,6 +149,12 @@ export class SendCodeResponseDto {
 
   @ApiProperty({ example: 60, description: 'Qayta yuborish uchun necha soniya kutish kerak' })
   resend_in: number;
+
+  @ApiProperty({
+    example: 6,
+    description: 'Kod uzunligi: odatda 6, test raqami (+998000000000, console rejimi) uchun 4',
+  })
+  code_length: number;
 }
 
 /** Self-service sign-up: a new education with its first user, on a free trial. */
@@ -182,8 +187,11 @@ export class RegisterDto {
   @MaxLength(72)
   password: string;
 
-  @ApiProperty({ example: '123456', description: 'SMS dagi 6 xonali kod' })
+  @ApiProperty({
+    example: '123456',
+    description: 'SMS dagi 6 xonali kod (test raqami uchun 4 xonali: 0000)',
+  })
   @IsString()
-  @Length(6, 6)
+  @Matches(/^(\d{4}|\d{6})$/, { message: 'code must be 4 or 6 digits' })
   code: string;
 }

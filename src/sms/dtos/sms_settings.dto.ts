@@ -1,0 +1,80 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  Contains,
+  IsEmail,
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+  ValidateIf,
+} from 'class-validator';
+import { PHONE_NUMBER_REGEX } from '../../common/constants';
+import { SMS_DRIVERS, type SmsDriver } from '../entities/sms_settings.entity';
+
+/** What the super admin sees. The password itself never leaves the server. */
+export class SmsSettingsDto {
+  @ApiProperty({
+    enum: SMS_DRIVERS,
+    description: 'console — kod server logiga chiqadi (production da taqiqlangan); eskiz — SMS',
+  })
+  driver: SmsDriver;
+
+  @ApiProperty({ example: 'info@edums.uz', nullable: true })
+  eskiz_email: string | null;
+
+  @ApiProperty({ description: 'Eskiz paroli saqlanganmi' })
+  has_eskiz_password: boolean;
+
+  @ApiProperty({ example: '4546' })
+  eskiz_from: string;
+
+  @ApiProperty({ example: 'EduMS: tasdiqlash kodi {code}' })
+  template: string;
+
+  @ApiProperty()
+  updated_at: Date;
+}
+
+export class UpdateSmsSettingsDto {
+  @ApiPropertyOptional({ enum: SMS_DRIVERS })
+  @IsOptional()
+  @IsIn(SMS_DRIVERS)
+  driver?: SmsDriver;
+
+  @ApiPropertyOptional({ example: 'info@edums.uz', nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsEmail()
+  @MaxLength(255)
+  eskiz_email?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Yuborilmasa yoki bosh bolsa — eski parol saqlanib qoladi',
+  })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  eskiz_password?: string;
+
+  @ApiPropertyOptional({ example: '4546' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  eskiz_from?: string;
+
+  @ApiPropertyOptional({ example: 'EduMS: tasdiqlash kodi {code}' })
+  @IsOptional()
+  @IsString()
+  @Contains('{code}', { message: 'template must contain {code}' })
+  @MaxLength(500)
+  template?: string;
+}
+
+export class SendTestSmsDto {
+  @ApiProperty({ example: '+998901234567' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+}

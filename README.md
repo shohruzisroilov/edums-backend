@@ -79,10 +79,41 @@ bazadan oladi (`AccessService`) → obuna tugagan bo'lsa `402` (faqat
 `@RequirePermissions('users.create')` bilan solishtiradi → natija handlerga
 `@CurrentAccess()` orqali beriladi.
 
-**`.env` dagi billing va SMS sozlamalari:**
+**`.env` dagi billing sozlamalari:**
 
 | O'zgaruvchi | Ma'nosi |
 | --- | --- |
+| `TRIAL_DAYS` | Yangi markazning bepul sinov muddati (standart 7) |
+| `PAYMENT_INSTRUCTIONS` | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
+| `SETTINGS_SECRET` | (ixtiyoriy) Bazadagi maxfiy sozlamalarni (Eskiz paroli) shifrlash kaliti. Berilmasa `JWT_SECRET` ishlatiladi. O'zgartirilsa, Eskiz parolini panelda qayta kiritish kerak |
+
+**SMS (Eskiz) sozlamalari** super admin panelida — `/sms-settings` sahifasida
+boshqariladi va `sms_settings` jadvalida (bitta qator) saqlanadi:
+
+| Maydon | Ma'nosi |
+| --- | --- |
+| Rejim | `console` — kod server logiga chiqadi (lokal ishlash uchun); `eskiz` — haqiqiy SMS. Production'da `console` taqiqlangan |
+| Email, parol, "from" | Eskiz.uz kabineti ma'lumotlari. Parol bazada AES-256-GCM bilan shifrlangan, API uni hech qachon qaytarmaydi |
+| Shablon | SMS matni, `{code}` — kod. Eskiz kabinetida tasdiqlangan shablon bilan **aynan bir xil** bo'lishi shart, aks holda Eskiz yubormaydi |
+
+"Sinov SMS" tugmasi saqlangan sozlamalar bilan `123456` kodini yuboradi va
+Eskiz xatosini to'g'ridan-to'g'ri ko'rsatadi.
+
+Eski `.env` dagi `SMS_DRIVER`, `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM`,
+`SMS_TEMPLATE` faqat bir marta — jadval bo'sh bo'lganda boshlang'ich qiymat
+sifatida o'qiladi; keyin ular e'tiborga olinmaydi.
+
+Lokal ishlashda (`console` rejimi) ro'yxatdan o'tish kodi backend
+terminalida chiqadi: `[SMS console] +998901234567: EduMS: tasdiqlash kodi 123456`.
+
+**Test raqami (Eskiz ulanguncha):** `console` rejimida `+998 00 000 00 00`
+raqami SMS'siz, doimiy `0000` kodi bilan ro'yxatdan o'tadi (kutish limiti
+ham yo'q). Rejim `eskiz`ga o'tkazilsa yoki `NODE_ENV=production` bo'lsa,
+bu imkoniyat o'chadi. Raqam login bo'lgani uchun u bilan faqat bir marta
+ro'yxatdan o'tish mumkin — qayta sinash uchun o'sha foydalanuvchi va markazni
+bazadan butunlay o'chirish kerak.
+
+--- | --- |
 | `TRIAL_DAYS` | Yangi markazning bepul sinov muddati (standart 7) |
 | `PAYMENT_INSTRUCTIONS` | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
 | `SMS_DRIVER` | `console` — kod server logiga chiqadi (lokal ishlash uchun); `eskiz` — haqiqiy SMS. Production'da `console` taqiqlangan |
@@ -284,6 +315,8 @@ payment_requests   id, education_id → educations (CASCADE), tariff_id (SET NUL
                    note, reviewed_at
 sms_codes          id, phone_number, code_hash (sha256), attempts, expires_at,
                    consumed_at
+sms_settings       id (=1), driver (eskiz|console), eskiz_email,
+                   eskiz_password_encrypted, eskiz_from, template
 ```
 
 ## 5. Ruxsatlar katalogi
@@ -381,6 +414,9 @@ Javob konvertlari:
 | GET | `/payment-requests` | To'lov so'rovlari (`status`, `limit`, `offset`) |
 | PATCH | `/payment-requests/:id/approve` | Tasdiqlash — pulli davr ochiladi |
 | PATCH | `/payment-requests/:id/reject` | Rad etish (`note` — sabab) |
+| GET | `/sms-settings` | SMS (Eskiz) sozlamalari — parolsiz, `has_eskiz_password` bilan |
+| PATCH | `/sms-settings` | Saqlash; bo'sh `eskiz_password` — eski parol qoladi |
+| POST | `/sms-settings/test` | Sinov SMS (`phone_number`) |
 
 ### 7.2. Autentifikatsiya (foydalanuvchi)
 
@@ -479,6 +515,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | `/billing` | `billing.manage` | Obuna holati, tarif tanlash, to'lov ko'rsatmasi, so'rovlar va tarix |
 | `/tariffs` | Super admin | Tariflarni boshqarish |
 | `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |
+| `/sms-settings` | Super admin | Eskiz ulanishi: rejim, email/parol, "from", shablon, sinov SMS |
 | `/educations` | Super admin | Markazlar ro'yxati, yaratish/tahrirlash |
 | `/educations/:id` | Super admin | Markaz ma'lumoti, ownerlar, owner qo'shish, parol tiklash |
 | `/users` | `users.view` | Jadval: ism, telefon, rollar, holat. Filtr: rol, holat. Qo'shish/tahrirlash formasi — rollarni ko'p tanlash |

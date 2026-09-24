@@ -54,9 +54,15 @@ export class RegistrationService {
 
   async sendCode(phone_number: string): Promise<SendCodeResponseDto> {
     await this.assertPhoneIsFree(phone_number);
-    await this.assertNotThrottled(phone_number);
 
-    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // The test number sends no SMS, so there is nothing to throttle.
+    const fixed_code = await this.sms_service.fixedCodeFor(phone_number);
+
+    if (!fixed_code) {
+      await this.assertNotThrottled(phone_number);
+    }
+
+    const code = fixed_code ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
 
     await this.code_repository.save(
       this.code_repository.create({
@@ -66,10 +72,16 @@ export class RegistrationService {
       }),
     );
 
-    const template = process.env.SMS_TEMPLATE || 'EduMS: tasdiqlash kodi {code}';
-    await this.sms_service.send(phone_number, template.replace('{code}', code));
+    if (!fixed_code) {
+      await this.sms_service.sendCode(phone_number, code);
+    }
 
-    return { success: true, expires_in: CODE_TTL_SECONDS, resend_in: RESEND_AFTER_SECONDS };
+    return {
+      success: true,
+      expires_in: CODE_TTL_SECONDS,
+      resend_in: fixed_code ? 0 : RESEND_AFTER_SECONDS,
+      code_length: code.length,
+    };
   }
 
   async register(dto: RegisterDto): Promise<LoginResponseDto> {
