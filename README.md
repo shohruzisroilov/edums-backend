@@ -109,6 +109,8 @@ src/
   groups/                 # guruhlar, band vaqt tekshiruvi va dars jadvali
   students/               # o'quvchilar va ularning guruhlardagi davrlari (group_students)
   leads/                  # lidlar — potensial o'quvchilar voronkasi, o'quvchiga aylantirish
+  payments/               # o'quvchi to'lovlari (kassa), balans va qarzdorlar
+  attendance/             # davomat — oy jurnali va kunni belgilash
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -175,7 +177,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 2 | Filiallar | **Tayyor** |
 | 3 | Kurslar, guruhlar, xonalar va dars jadvali | **Tayyor** |
 | 4 | O'quvchilar va lidlar | **Tayyor** |
-| 5 | O'quvchi to'lovlari va davomat | Rejada |
+| 5 | O'quvchi to'lovlari, qarzdorlar va davomat | **Tayyor** |
 | 6 | Click / Payme orqali avtomatik to'lov | Rejada |
 
 Har bir yangi bosqich o'z ruxsatlarini katalogga qo'shadi (5-bo'lim) — rollar
@@ -378,6 +380,40 @@ tranzaksiyada (guruhga qo'shish yiqilsa, o'quvchi ham yaratilmaydi).
 Aylantirish uchun `leads.update` va `students.create`, guruhga qo'shish uchun
 yana `students.update` kerak. Lid o'chirilsa, o'quvchi qoladi.
 
+### 3.14. O'quvchi to'lovlari va balans
+
+To'lov (`student_payments`) — o'quvchi va guruhga bog'langan summa, usul
+(`cash`, `card`, `transfer`, `other`), sana, izoh va kim qabul qilgani. Oyga
+bog'lanmaydi: u o'quvchining shu guruhdagi **balansiga** tushadi.
+
+```
+hisoblangan = Σ davrlar: oylik_narx × (davr tegadigan kalendar oylar soni)
+balans      = to'langan − hisoblangan          (manfiy — qarz)
+```
+
+- Davr qo'shilgan oydan chiqqan oygacha — ochiq bo'lsa **joriy oygacha** —
+  har bir oy uchun to'liq hisoblanadi (oy o'rtasida qo'shilsa ham). Kelajakda
+  boshlanadigan davr hali hech narsa hisoblamaydi.
+- "Bugun" va "joriy oy" **Toshkent vaqti** bo'yicha (`Asia/Tashkent`),
+  server qaysi zonada ishlashidan qat'i nazar.
+- To'lov faqat o'quvchi o'qigan yoki o'qiyotgan guruh uchun qabul qilinadi.
+- **Qarzdorlar** — hisoblangan > to'langan bo'lgan (o'quvchi, guruh)
+  juftliklari, ko'p qarz birinchi. Hammasi bitta SQL so'rovda hisoblanadi,
+  shuning uchun sahifalanadi va jami qarz barcha mos yozuvlar bo'yicha.
+- Markazning platformaga to'lovi (`payment_requests`, `billing`) bilan
+  adashtirmang.
+
+### 3.15. Davomat
+
+Bir o'quvchining bir guruh darsidagi bir kuni: `present`, `absent`, `late`,
+`excused` (sababli). Qayta belgilash ustidan yozadi.
+
+- Oy jurnali (`GET /groups/:id/attendance?month=YYYY-MM`): dars kunlari
+  guruhning hafta kunlari va boshlanish/tugash sanalaridan hisoblanadi;
+  qatorlar — o'sha oyda guruhda bo'lgan o'quvchilar.
+- Kelajakdagi sanaga, guruh muddatidan tashqari sanaga yoki o'sha kuni
+  guruhda bo'lmagan o'quvchiga belgi qo'yib bo'lmaydi (`400`).
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -458,6 +494,12 @@ students           id, education_id → educations (CASCADE), branch_id → bran
 group_students     id, education_id, group_id → groups (RESTRICT),
                    student_id → students (RESTRICT), joined_at, left_at NULL,
                    monthly_price     UQ (group_id, student_id) WHERE left_at IS NULL
+student_payments   id, education_id, student_id → students (RESTRICT),
+                   group_id → groups (RESTRICT), amount, method, paid_at, note,
+                   received_by_id → users (SET NULL)
+attendance         id, education_id, group_id → groups (RESTRICT),
+                   student_id → students (RESTRICT), date, status,
+                   marked_by_id → users (SET NULL)   UQ (group_id, student_id, date)
 leads              id, education_id → educations (CASCADE), branch_id, course_id,
                    student_id (hammasi SET NULL), first_name, last_name NULL,
                    phone_number, source, status, note
@@ -498,6 +540,11 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `leads.create` | Lid qo'shish |
 | | `leads.update` | Tahrirlash, holat; `students.create` bilan — o'quvchiga aylantirish |
 | | `leads.delete` | O'chirish |
+| O'quvchi to'lovlari | `payments.view` | Kassa, o'quvchi balansi, qarzdorlar |
+| | `payments.create` | To'lov qabul qilish |
+| | `payments.delete` | To'lovni o'chirish |
+| Davomat | `attendance.view` | Guruh jurnali, o'quvchi davomati |
+| | `attendance.mark` | Kunni belgilash |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -638,9 +685,11 @@ Javob konvertlari:
 | GET | `/branches` | `branches.view` | Filiallar: nom, manzil, telefon, holat. Har bir filialning xonalari (oyna) |
 | `/courses` | `courses.view` | Kurslar: nom, narx, davomiyligi, holat |
 | `/groups` | `groups.view` | Guruhlar: filtrlar (filial, kurs, o'qituvchi, holat), forma — kurs narxi taklif qilinadi, hafta kunlari tugmalari |
-| `/groups/:id` | `groups.view` | Guruh: ma'lumotlar, o'quvchilar (chiqqanlar ham), o'quvchini qidirib qo'shish, davrni tahrirlash/chiqarish |
+| `/groups/:id` | `groups.view` | Guruh: ma'lumotlar, o'quvchilar (chiqqanlar ham), o'quvchini qidirib qo'shish, davrni tahrirlash/chiqarish; oy davomat jurnali (sana bosilsa — belgilash) |
 | `/students` | `students.view` | O'quvchilar: qidiruv, filial/holat filtri, guruhlari |
-| `/students/:id` | `students.view` | O'quvchi: aloqa, ota-ona, guruhlar tarixi, guruhga qo'shish |
+| `/students/:id` | `students.view` | O'quvchi: aloqa, ota-ona, guruhlar tarixi, guruhga qo'shish; balans va to'lovlar (`payments.view`), oy davomati (`attendance.view`) |
+| `/cashbox` | `payments.view` | Kassa: to'lovlar, filtrlar (usul, sana oralig'i), yig'indi, to'lov qabul qilish |
+| `/debtors` | `payments.view` | Qarzdorlar: hisoblangan/to'langan/qarz, jami qarz, bir bosishda to'lov |
 | `/leads` | `leads.view` | Voronka kartalari, filtrlar, jadvalda holatni o'zgartirish, o'quvchiga aylantirish |
 | `/schedule` | `groups.view` | Haftalik dars jadvali: har bir kun ustuni, filial/o'qituvchi/xona filtri |
 | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
@@ -738,7 +787,25 @@ vaqt — `HH:MM`.
 | POST | `/leads/:id/convert` | `leads.update` + `students.create` | `{ branch_id, last_name, first_name?, phone_number?, parent_name?, parent_phone?, group_id?, monthly_price? }` |
 | DELETE | `/leads/:id` | `leads.delete` | O'quvchi qoladi |
 
-### 7.13. Xato kodlari
+### 7.13. O'quvchi to'lovlari, balans, qarzdorlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/payments` | `payments.view` | `search`, `student_id`, `group_id`, `branch_id`, `method`, `from`, `to`, `limit`, `offset`; javobda qo'shimcha `sum` |
+| POST | `/payments` | `payments.create` | `{ student_id, group_id, amount, method?, paid_at?, note? }` |
+| DELETE | `/payments/:id` | `payments.delete` | Xato kiritilgan to'lov |
+| GET | `/debtors` | `payments.view` | `search`, `branch_id`, `group_id`, `limit`, `offset`; javobda qo'shimcha `total_debt` |
+| GET | `/students/:id/balance` | `payments.view` | Guruhlar bo'yicha: `charged`, `paid`, `balance`, ochiq davr narxi |
+
+### 7.14. Davomat
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/groups/:id/attendance` | `attendance.view` | `month=YYYY-MM` (standart — joriy): `lesson_dates`, `students[].records` |
+| PUT | `/groups/:id/attendance` | `attendance.mark` | `{ date, records: [{ student_id, status }] }` |
+| GET | `/students/:id/attendance` | `attendance.view` | `month`: belgilar va `summary` |
+
+### 7.15. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |

@@ -1,0 +1,86 @@
+import { Body, Controller, Get, Param, ParseUUIDPipe, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { CurrentAccess } from '../../access/decorators/current_access.decorator';
+import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { BEARER_AUTH_NAME } from '../../common/constants';
+import {
+  ApiAuthErrors,
+  ApiDataResponse,
+  ApiErrorResponses,
+} from '../../common/decorators/api_response.decorator';
+import { MessageResponseDto } from '../../common/dtos/error_response.dto';
+import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
+import { ActorAccess } from '../../common/types/auth.types';
+import {
+  AttendanceMonthDto,
+  GroupAttendanceDto,
+  MarkAttendanceDto,
+  StudentAttendanceDto,
+} from '../dtos/attendance.dto';
+import { AttendanceService } from '../services/attendance.service';
+
+@ApiTags('Attendance')
+@ApiBearerAuth(BEARER_AUTH_NAME)
+@ApiAuthErrors()
+@ApiErrorResponses([403, 'Ruxsat yetmaydi'])
+@UseGuards(JwtAuthGuard, PermissionsGuard)
+@Controller()
+export class AttendanceController {
+  constructor(private readonly attendance_service: AttendanceService) {}
+
+  @Get('groups/:group_id/attendance')
+  @RequirePermissions('attendance.view')
+  @ApiOperation({
+    summary: 'Guruh davomati (oy)',
+    description: 'Oydagi dars kunlari va shu oyda guruhda bolgan oquvchilarning belgilari.',
+  })
+  @ApiDataResponse(GroupAttendanceDto)
+  @ApiErrorResponses([404, 'Group not found'])
+  async getGroupMonth(
+    @Param('group_id', ParseUUIDPipe) group_id: string,
+    @Query() query: AttendanceMonthDto,
+    @CurrentAccess() access: ActorAccess,
+  ) {
+    return {
+      success: true,
+      data: await this.attendance_service.getGroupMonth(group_id, query.month, access.education_id),
+    };
+  }
+
+  @Put('groups/:group_id/attendance')
+  @RequirePermissions('attendance.mark')
+  @ApiOperation({
+    summary: 'Davomat belgilash (bir kun)',
+    description:
+      'Qayta yuborilsa — ustidan yoziladi. Kelajakdagi sana, guruh muddatidan tashqari ' +
+      'sana yoki shu kuni guruhda bolmagan oquvchi — 400.',
+  })
+  @ApiDataResponse(MessageResponseDto)
+  @ApiErrorResponses([400, 'Sana yoki oquvchi yaroqsiz'], [404, 'Group not found'])
+  async mark(
+    @Param('group_id', ParseUUIDPipe) group_id: string,
+    @Body() dto: MarkAttendanceDto,
+    @CurrentAccess() access: ActorAccess,
+  ) {
+    const { saved } = await this.attendance_service.mark(group_id, dto, access);
+
+    return { success: true, message: `${saved} ta belgi saqlandi` };
+  }
+
+  @Get('students/:id/attendance')
+  @RequirePermissions('attendance.view')
+  @ApiOperation({ summary: 'Oquvchi davomati (oy)', description: 'Barcha guruhlari boyicha.' })
+  @ApiDataResponse(StudentAttendanceDto)
+  @ApiErrorResponses([404, 'Student not found'])
+  async getStudentMonth(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: AttendanceMonthDto,
+    @CurrentAccess() access: ActorAccess,
+  ) {
+    return {
+      success: true,
+      data: await this.attendance_service.getStudentMonth(id, query.month, access.education_id),
+    };
+  }
+}
