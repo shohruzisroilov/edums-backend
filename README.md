@@ -116,6 +116,8 @@ src/
   notifications/          # avtomatik SMS: obuna/qarz eslatmasi, kelmaganlik
   scheduler/              # fon vazifalari: eslatmalar va tozalash (har 15 daqiqa)
   reports/                # markaz dashboardi va super admin ko'rsatkichlari
+  expenses/               # xarajatlar
+  salaries/               # oylik stavkalari, oylik varaqasi va to'lovlari
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -184,6 +186,9 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 4 | O'quvchilar va lidlar | **Tayyor** |
 | 5 | O'quvchi to'lovlari, qarzdorlar va davomat | **Tayyor** |
 | 6 | Click / Payme orqali avtomatik to'lov | Rejada |
+| 7 | Login limiti, parolni SMS bilan tiklash, platforma sozlamalari, e2e testlar | **Tayyor** |
+| 8 | Harakatlar tarixi (audit log), avtomatik SMS eslatmalar va rejalashtiruvchi | **Tayyor** |
+| 9 | Dashboard va hisobotlar, xarajatlar, o'qituvchi oyligi | **Tayyor** |
 
 Har bir yangi bosqich o'z ruxsatlarini katalogga qo'shadi (5-bo'lim) — rollar
 tizimining o'zi o'zgarmaydi.
@@ -478,6 +483,24 @@ ishlaydi (kutubxonasiz) va har bir vazifa o'z vaqti kelganini o'zi tekshiradi:
   (6 oy), kutilayotgan so'rovlar.
 - Hammasi so'rov paytida SQL bilan sanaladi — alohida jadval yo'q.
 
+### 3.19. Xarajatlar va oyliklar
+
+- **Xarajat** — toifa (`rent`, `salary`, `utilities`, `marketing`,
+  `supplies`, `tax`, `other`), summa, sana, ixtiyoriy filial va izoh.
+  `salary` toifasini qo'lda kiritib bo'lmaydi — u oylik to'lovi bilan yoziladi.
+- **Oylik stavkasi** — xodim (markaz foydalanuvchisi) uchun bittadan:
+  `fixed` (oyiga summa), `percent` (o'z guruhlaridan o'sha oyda tushgan
+  to'lovlarning 0–100 %), `per_student` (o'sha oy guruhlarida o'qigan har bir
+  o'quvchi uchun summa).
+- **Oylik varaqasi** (`GET /salaries?month=`) — stavkasi bor, faol guruhda
+  o'qituvchi yoki o'sha oy uchun oylik olgan xodimlar: guruhlar, o'quvchilar,
+  tushum, hisoblangan, to'langan, qoldiq. Ko'rsatkichlar guruhning **hozirgi**
+  o'qituvchisi bo'yicha.
+- **Oylik to'lovi** o'sha oy uchun yoziladi va bitta tranzaksiyada `salary`
+  toifasidagi xarajat ham yaratadi. To'lov bekor qilinsa, xarajati ham
+  o'chadi; bu xarajatni alohida o'chirib bo'lmaydi (`400`).
+- Dashboard: shu oy xarajati va sof foyda (tushum − xarajat).
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -569,6 +592,12 @@ student_payments   id, education_id, student_id → students (RESTRICT),
 attendance         id, education_id, group_id → groups (RESTRICT),
                    student_id → students (RESTRICT), date, status,
                    marked_by_id → users (SET NULL)   UQ (group_id, student_id, date)
+expenses           id, education_id → educations (CASCADE), branch_id → branches
+                   (SET NULL), category, amount, spent_at, note,
+                   salary_payout_id NULL, created_by_id → users (SET NULL)
+salary_rates       user_id PK → users (CASCADE), education_id, type, value
+salary_payouts     id, education_id, user_id → users (CASCADE), month (YYYY-MM),
+                   amount, paid_at, note, created_by_id → users (SET NULL)
 audit_logs         id, education_id NULL, actor_type, actor_id, action, entity_type,
                    entity_id NULL, summary, details jsonb, created_at   (FK yo'q)
 leads              id, education_id → educations (CASCADE), branch_id, course_id,
@@ -619,6 +648,10 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | Harakatlar tarixi | `audit.view` | Markaz audit logini ko'rish |
 | Markaz sozlamalari | `settings.manage` | Ota-onalarga SMS: kelmaganlik va qarz eslatmasi |
 | Hisobotlar | `reports.view` | Bosh sahifa (dashboard): tushum, qarz, davomat, voronka |
+| Xarajatlar | `expenses.view` | Xarajatlar ro'yxati va yig'indisi |
+| | `expenses.manage` | Xarajat qo'shish va o'chirish |
+| Oyliklar | `salaries.view` | Oylik varaqasi va to'lovlari |
+| | `salaries.manage` | Stavka qo'yish, oylik to'lash va bekor qilish |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -765,6 +798,8 @@ Javob konvertlari:
 | `/cashbox` | `payments.view` | Kassa: to'lovlar, filtrlar (usul, sana oralig'i), yig'indi, to'lov qabul qilish |
 | `/debtors` | `payments.view` | Qarzdorlar: hisoblangan/to'langan/qarz, jami qarz, bir bosishda to'lov |
 | `/audit` | `audit.view` | Harakatlar tarixi: tur, xodim va sana filtri, tafsilotlar |
+| `/expenses` | `expenses.view` | Xarajatlar: toifa va sana filtri, yig'indi, qo'shish |
+| `/salaries` | `salaries.view` | Oylik varaqasi (oy tanlash), stavka va to'lash oynalari, shu oy to'lovlari |
 | `/leads` | `leads.view` | Voronka kartalari, filtrlar, jadvalda holatni o'zgartirish, o'quvchiga aylantirish |
 | `/schedule` | `groups.view` | Haftalik dars jadvali: har bir kun ustuni, filial/o'qituvchi/xona filtri |
 | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
@@ -904,7 +939,21 @@ va qabul qiladi.
 | GET | `/dashboard` | `reports.view` | Markaz ko'rsatkichlari — 3.18 |
 | GET | `/platform-stats` | Super admin | Platforma ko'rsatkichlari — 3.18 |
 
-### 7.18. Xato kodlari
+### 7.18. Xarajatlar va oyliklar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/expenses` | `expenses.view` | `category`, `branch_id`, `from`, `to`, `limit`, `offset`; qo'shimcha `sum` |
+| POST | `/expenses` | `expenses.manage` | `{ category, amount, spent_at?, branch_id?, note? }` (`salary` emas) |
+| DELETE | `/expenses/:id` | `expenses.manage` | Oylik xarajati — `400` |
+| GET | `/salaries` | `salaries.view` | `month`: varaqa va jami |
+| PUT | `/salaries/rates/:user_id` | `salaries.manage` | `{ type, value }` |
+| DELETE | `/salaries/rates/:user_id` | `salaries.manage` | Stavkani olib tashlash |
+| GET | `/salaries/payouts` | `salaries.view` | `month`, `user_id` |
+| POST | `/salaries/payouts` | `salaries.manage` | `{ user_id, month, amount, paid_at?, note? }` — xarajat bilan birga |
+| DELETE | `/salaries/payouts/:id` | `salaries.manage` | Xarajati bilan birga bekor qilish |
+
+### 7.19. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |

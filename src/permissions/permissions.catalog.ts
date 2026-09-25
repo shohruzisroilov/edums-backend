@@ -24,6 +24,8 @@ export const PERMISSION_CATALOG = {
   audit: ['audit.view'],
   settings: ['settings.manage'],
   reports: ['reports.view'],
+  expenses: ['expenses.view', 'expenses.manage'],
+  salaries: ['salaries.view', 'salaries.manage'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

@@ -10,6 +10,7 @@ import { CoursesModule } from './courses/courses.module';
 import { getDatabaseConfig } from './config/database.config';
 import { EducationSettingsModule } from './education_settings/education_settings.module';
 import { EducationsModule } from './educations/educations.module';
+import { ExpensesModule } from './expenses/expenses.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthModule } from './health/health.module';
 import { LeadsModule } from './leads/leads.module';
@@ -19,6 +20,7 @@ import { PlatformSettingsModule } from './platform_settings/platform_settings.mo
 import { RolesModule } from './roles/roles.module';
 import { ReportsModule } from './reports/reports.module';
 import { RoomsModule } from './rooms/rooms.module';
+import { SalariesModule } from './salaries/salaries.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { SmsModule } from './sms/sms.module';
 import { StudentsModule } from './students/students.module';
@@ -59,6 +61,8 @@ import { UsersModule } from './users/users.module';
     EducationSettingsModule,
     SchedulerModule,
     ReportsModule,
+    ExpensesModule,
+    SalariesModule,
   ],
 })
 export class AppModule {}

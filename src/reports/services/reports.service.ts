@@ -59,6 +59,7 @@ export class ReportsService {
       debt,
       attendance_rows,
       schedule,
+      expense_rows,
     ] = await Promise.all([
       q<{ active: string; joined: string; left: string }>(
         `SELECT
@@ -98,6 +99,13 @@ export class ReportsService {
         [education_id, addDays(today, -(ATTENDANCE_DAYS - 1)), today],
       ),
       this.groups_service.findSchedule({}, education_id),
+      q<{ month: string; amount: string }>(
+        `SELECT to_char(spent_at, 'YYYY-MM') AS month, SUM(amount) AS amount
+         FROM expenses
+         WHERE education_id = $1 AND spent_at >= $2
+         GROUP BY 1`,
+        [education_id, monthStart(months[0])],
+      ),
     ]);
 
     const leads = { new: 0, contacted: 0, trial: 0, won: 0, lost: 0 };
@@ -110,6 +118,8 @@ export class ReportsService {
     const marked = Object.values(attendance).reduce((sum, count) => sum + count, 0);
 
     const revenue = byMonth(months, revenue_rows);
+    const expenses = byMonth(months, expense_rows);
+    const this_month = (series: MonthAmountDto[]) => series[series.length - 1].amount;
     const weekday = isoWeekday(today);
 
     return {
@@ -126,6 +136,8 @@ export class ReportsService {
         last_month: revenue[revenue.length - 2]?.amount ?? 0,
         by_month: revenue,
       },
+      expenses: { this_month: this_month(expenses), by_month: expenses },
+      profit_this_month: this_month(revenue) - this_month(expenses),
       debt: { total: debt.debt, debtors: debt.debtors },
       attendance: {
         rate: marked ? (attendance.present + attendance.late) / marked : null,

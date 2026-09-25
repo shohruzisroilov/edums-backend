@@ -91,6 +91,14 @@ export class TodayLessonDto {
   students_count: number;
 }
 
+class DashboardExpensesDto {
+  @ApiProperty({ example: 7000000 })
+  this_month: number;
+
+  @ApiProperty({ type: [MonthAmountDto], description: 'Oxirgi 6 oy, eskisi birinchi' })
+  by_month: MonthAmountDto[];
+}
+
 export class DashboardDto {
   @ApiProperty({ type: DashboardStudentsDto })
   students: DashboardStudentsDto;
@@ -106,6 +114,12 @@ export class DashboardDto {
 
   @ApiProperty({ type: DashboardRevenueDto })
   revenue: DashboardRevenueDto;
+
+  @ApiProperty({ type: DashboardExpensesDto })
+  expenses: DashboardExpensesDto;
+
+  @ApiProperty({ example: 5400000, description: 'Shu oy: tushum − xarajat' })
+  profit_this_month: number;
 
   @ApiProperty({ type: DashboardDebtDto })
   debt: DashboardDebtDto;

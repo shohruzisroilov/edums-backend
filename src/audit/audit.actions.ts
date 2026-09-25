@@ -39,6 +39,11 @@ export const AUDIT_ACTIONS = [
   'billing.approve',
   'billing.reject',
   'settings.update',
+  'expense.create',
+  'expense.delete',
+  'salary.rate',
+  'salary.pay',
+  'salary.cancel',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
