@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessModule } from './access/access.module';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
+import { BranchesModule } from './branches/branches.module';
 import { getDatabaseConfig } from './config/database.config';
 import { EducationsModule } from './educations/educations.module';
 import { HealthModule } from './health/health.module';
@@ -35,6 +36,7 @@ import { UsersModule } from './users/users.module';
     BillingModule,
     SmsModule,
     PlatformSettingsModule,
+    BranchesModule,
   ],
 })
 export class AppModule {}

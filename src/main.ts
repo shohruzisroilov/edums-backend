@@ -46,6 +46,7 @@ async function bootstrap() {
     .addTag('Payment requests (Super Admin)', 'Tolovlarni tasdiqlash yoki rad etish')
     .addTag('SMS settings', 'Eskiz ulanishi (super admin)')
     .addTag('Platform settings', 'Sinov muddati va tolov korsatmasi (super admin)')
+    .addTag('Branches', 'Markaz filiallari')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

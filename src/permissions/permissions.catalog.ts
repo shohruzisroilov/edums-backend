@@ -14,6 +14,7 @@ export const PERMISSION_CATALOG = {
   users: ['users.view', 'users.create', 'users.update', 'users.delete'],
   roles: ['roles.view', 'roles.create', 'roles.update', 'roles.delete'],
   billing: ['billing.manage'],
+  branches: ['branches.view', 'branches.create', 'branches.update', 'branches.delete'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

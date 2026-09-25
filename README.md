@@ -84,7 +84,8 @@ Har bir modul bir xil shaklda: `<modul>.module.ts`, `controllers/`,
 
 ```
 src/
-  main.ts                 # bootstrap: /api prefiksi, validatsiya, CORS, Swagger, /uploads
+  main.ts                 # bootstrap: Swagger va portni tinglash
+  app.setup.ts            # /api prefiksi, validatsiya, CORS, /uploads — main.ts va testlar uchun
   app.module.ts           # barcha modullar ro'yxati
   load-env.ts             # .env ni hammadan oldin yuklaydi
 
@@ -93,13 +94,16 @@ src/
   permissions/            # ruxsatlar katalogi (permissions.catalog.ts) va GET /permissions
   roles/                  # markaz rollari — dinamik CRUD
   users/                  # markaz foydalanuvchilari — CRUD, rollar biriktirish
-  auth/                   # ro'yxatdan o'tish (SMS kod), login va /auth/me (profil)
+  auth/                   # ro'yxatdan o'tish va parolni tiklash (SMS kod), login, /auth/me
+  login_attempts/         # login'ga urinishlar limiti (parol tanlashdan himoya)
   super_admin/            # super admin logini va uning guard'i
   educations/             # o'quv markazlar (tenant) va ularning ownerlari — super admin uchun
   tariffs/                # pulli tariflar — super admin boshqaradi, ochiq ro'yxat landing uchun
   subscriptions/          # obuna davrlari (sinov va pulli), "hozir kira oladimi" hisobi
   billing/                # to'lov so'rovlari: markaz tarif tanlaydi, super admin tasdiqlaydi
-  sms/                    # SMS yuborish (Eskiz yoki console)
+  sms/                    # SMS yuborish (Eskiz yoki console) va uning sozlamalari
+  platform_settings/      # sinov muddati, to'lov ko'rsatmasi — super admin sozlaydi
+  branches/               # markaz filiallari
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -107,6 +111,8 @@ src/
                           #   javob konverti dekoratorlari, pagination, tiplar
   config/                 # env va baza sozlamalari
   database/               # data-source (CLI uchun), create-database, migrations/, seeds/
+
+test/                     # e2e testlar (node:test) va ularning yordamchilari (utils/)
 ```
 
 **So'rov qanday tekshiriladi:** `JwtAuthGuard` tokenni o'qiydi →
@@ -161,7 +167,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | --- | --- | --- |
 | 1 | Super admin, o'quv markazlar (tenant), foydalanuvchilar, dinamik rollar va ruxsatlar | **Tayyor** |
 | 1.5 | Landing page, o'zi ro'yxatdan o'tish (SMS), 7 kunlik sinov, dinamik tariflar, qo'lda to'lov | **Tayyor** |
-| 2 | Filiallar | Rejada |
+| 2 | Filiallar | **Tayyor** |
 | 3 | Kurslar va guruhlar | Rejada |
 | 4 | O'quvchilar | Rejada |
 | 5 | O'quvchi to'lovlari va davomat | Rejada |
@@ -292,6 +298,21 @@ Ma'lumotlar o'chirilmaydi: to'lov tasdiqlangach hammasi joyida.
 Click/Payme ulanganda 3-qadamni to'lov tizimining callback'i bajaradi —
 qolgan hamma narsa o'zgarmaydi.
 
+### 3.10. Filiallar
+
+Markazning manzillari (`branches`). Guruhlar, xonalar va o'quvchilar filialga
+biriktiriladi. Har bir markaz **"Asosiy filial"** bilan ochiladi — bitta
+filialli markaz bu haqda o'ylamasa ham bo'ladi.
+
+- Filial nomi markaz ichida unikal (katta-kichik harf farqlanmaydi).
+- Nofaol filial yangi guruh va o'quvchilar uchun tanlanmaydi; mavjudlari
+  joyida qoladi.
+- Oxirgi filialni o'chirib bo'lmaydi. Guruh, xona yoki o'quvchisi bor filialni
+  ham — ularning FK'lari `ON DELETE RESTRICT`, baza o'zi rad etadi (`409`);
+  bunday filialni nofaol qilish mumkin.
+- Filiallar ro'yxatini (`GET /branches`) har bir login qilgan foydalanuvchi
+  oladi: filial tanlash boshqa formalarda kerak. Boshqarish — ruxsat bilan.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -354,6 +375,8 @@ sms_codes          id, phone_number, purpose (register|password_reset),
 sms_settings       id (=1), driver (eskiz|console), eskiz_email,
                    eskiz_password_encrypted, eskiz_from, template
 platform_settings  id (=1), trial_days, payment_instructions
+branches           id, education_id → educations (CASCADE), name, address NULL,
+                   phone_number NULL, is_active   UQ (education_id, name)
 login_attempts     id, scope (user|super_admin), phone_number, created_at
                    -- faqat muvaffaqiyatsiz urinishlar
 ```
@@ -371,6 +394,10 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `roles.update` | Rol nomi va ruxsatlarini o'zgartirish |
 | | `roles.delete` | Rolni o'chirish |
 | Tarif va to'lov | `billing.manage` | Obuna holatini ko'rish, tarif tanlash, to'lov so'rovi |
+| Filiallar | `branches.view` | Filiallar sahifasi (ro'yxatning o'zi hammaga ochiq) |
+| | `branches.create` | Filial qo'shish |
+| | `branches.update` | Tahrirlash, faolsizlantirish |
+| | `branches.delete` | O'chirish (oxirgisi va band filial emas) |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -508,7 +535,8 @@ Javob konvertlari:
 
 | Metod | Yo'l | Ruxsat | Tavsif |
 | --- | --- | --- | --- |
-| GET | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
+| GET | `/branches` | `branches.view` | Filiallar: nom, manzil, telefon, holat. Qo'shish/tahrirlash formasi |
+| `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
 | GET | `/users/:id` | `users.view` | Bitta foydalanuvchi |
 | POST | `/users` | `users.create` | `{ first_name, last_name, phone_number, password, role_ids, avatar_id? }` |
 | PATCH | `/users/:id` | `users.update` | Profil, `role_ids`, `is_active` |
@@ -537,7 +565,17 @@ Fayllar `/uploads/...` manzilida statik beriladi. Ro'yxat va o'chirish
 endpointlari ataylab yo'q: fayllar markazga bog'lanmagan, shuning uchun ular
 bir markaz fayllarini boshqasiga ochib qo'yardi.
 
-### 7.8. Xato kodlari
+### 7.8. Filiallar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/branches` | (login yetarli) | Ro'yxat, faollari birinchi |
+| GET | `/branches/:id` | `branches.view` | Bitta filial |
+| POST | `/branches` | `branches.create` | `{ name, address?, phone_number?, is_active? }` |
+| PATCH | `/branches/:id` | `branches.update` | Xuddi shu maydonlar, qisman |
+| DELETE | `/branches/:id` | `branches.delete` | Oxirgi va band filial — `409` |
+
+### 7.9. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |

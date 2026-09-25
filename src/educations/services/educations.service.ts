@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Not, Repository } from 'typeorm';
+import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { RolesService } from '../../roles/services/roles.service';
 import { SubscriptionEntity } from '../../subscriptions/entities/subscription.entity';
@@ -26,6 +27,7 @@ export class EducationsService {
     private readonly subscriptions_service: SubscriptionsService,
     private readonly users_service: UsersService,
     private readonly uploads_service: UploadsService,
+    private readonly branches_service: BranchesService,
   ) {}
 
   async findAll(query: ListEducationsDto): Promise<PaginatedResult<EducationEntity>> {
@@ -79,9 +81,9 @@ export class EducationsService {
   }
 
   /**
-   * The education, its Owner role and its trial are written in one
-   * transaction: an education without that role could never be given a first
-   * user, and one without a period could never be used.
+   * The education, its Owner role, its trial and its first branch are written
+   * in one transaction: an education without that role could never be given a
+   * first user, and one without a period could never be used.
    */
   async create(dto: CreateEducationDto): Promise<EducationEntity> {
     await this.assertPhoneIsFree(dto.phone_number);
@@ -98,6 +100,7 @@ export class EducationsService {
       await this.roles_service.createOwnerRole(manager, education.id);
       // Same start as a self-registered education: the trial, then a tariff.
       await this.subscriptions_service.startTrial(manager, education.id);
+      await this.branches_service.createDefault(manager, education.id);
 
       return education;
     });

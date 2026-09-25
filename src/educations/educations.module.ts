@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { BranchesModule } from '../branches/branches.module';
 import { RolesModule } from '../roles/roles.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { UploadsModule } from '../uploads/uploads.module';
@@ -15,6 +16,7 @@ import { EducationsService } from './services/educations.service';
     SubscriptionsModule,
     UsersModule,
     UploadsModule,
+    BranchesModule,
   ],
   controllers: [EducationsController],
   providers: [EducationsService],
