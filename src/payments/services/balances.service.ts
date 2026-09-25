@@ -162,6 +162,16 @@ export class BalancesService {
     };
   }
 
+  /** Every debtor of the education, unpaged — for the monthly reminders. */
+  async allDebtors(education_id: string): Promise<DebtorDto[]> {
+    const { data } = await this.findDebtors(
+      { limit: Number.MAX_SAFE_INTEGER, offset: 0 } as ListDebtorsDto,
+      education_id,
+    );
+
+    return data;
+  }
+
   /** Everything owed to the education right now, and by how many (student, group) pairs. */
   async getTotalDebt(education_id: string): Promise<{ debt: number; debtors: number }> {
     const [row]: Array<{ debt: string | null; debtors: string }> = await this.data_source.query(

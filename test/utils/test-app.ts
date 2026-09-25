@@ -2,6 +2,7 @@
 // application module reads it.
 import '../../src/load-env';
 
+import { Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { AddressInfo } from 'net';
@@ -17,6 +18,8 @@ export interface TestApp {
   api: TestApi;
   /** The application's own connection — for arranging states the API cannot reach. */
   data_source: DataSource;
+  /** A provider of the running app — for jobs no endpoint triggers (the scheduler). */
+  get: <T>(type: Type<T>) => T;
   close: () => Promise<void>;
 }
 
@@ -43,6 +46,7 @@ export async function createTestApp(): Promise<TestApp> {
   return {
     api: new TestApi(`http://127.0.0.1:${port}/api`),
     data_source,
+    get: (type) => app.get(type),
     close: () => app.close(),
   };
 }

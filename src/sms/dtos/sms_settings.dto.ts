@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Contains,
+  IsBoolean,
   IsEmail,
   IsIn,
   IsNotEmpty,
@@ -32,6 +33,18 @@ export class SmsSettingsDto {
 
   @ApiProperty({ example: 'EduMS: tasdiqlash kodi {code}' })
   template: string;
+
+  @ApiProperty({ description: 'Avtomatik xabarlar (eslatmalar, kelmaganlik) yoqilganmi' })
+  notifications_enabled: boolean;
+
+  @ApiProperty({ description: '{education}, {days}' })
+  subscription_template: string;
+
+  @ApiProperty({ description: '{education}, {student}, {group}, {amount}' })
+  debt_template: string;
+
+  @ApiProperty({ description: '{education}, {student}, {group}, {date}' })
+  absence_template: string;
 
   @ApiProperty()
   updated_at: Date;
@@ -71,6 +84,32 @@ export class UpdateSmsSettingsDto {
   @Contains('{code}', { message: 'template must contain {code}' })
   @MaxLength(500)
   template?: string;
+
+  @ApiPropertyOptional({ description: 'Avtomatik xabarlarning umumiy kaliti' })
+  @IsOptional()
+  @IsBoolean()
+  notifications_enabled?: boolean;
+
+  @ApiPropertyOptional({ description: '{education}, {days}' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  subscription_template?: string;
+
+  @ApiPropertyOptional({ description: '{education}, {student}, {group}, {amount}' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  debt_template?: string;
+
+  @ApiPropertyOptional({ description: '{education}, {student}, {group}, {date}' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(500)
+  absence_template?: string;
 }
 
 export class SendTestSmsDto {

@@ -112,6 +112,9 @@ src/
   payments/               # o'quvchi to'lovlari (kassa), balans va qarzdorlar
   attendance/             # davomat — oy jurnali va kunni belgilash
   audit/                  # harakatlar tarixi (global: har bir modul yozadi)
+  education_settings/     # markazning o'z sozlamalari (ota-onalarga SMS)
+  notifications/          # avtomatik SMS: obuna/qarz eslatmasi, kelmaganlik
+  scheduler/              # fon vazifalari: eslatmalar va tozalash (har 15 daqiqa)
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -434,6 +437,33 @@ qarorlari (tasdiqlash/rad etish — markazning o'z tarixiga).
   `users` dan olinadi (o'chirilganlari ham).
 - 1 yil saqlanadi, eskilari rejalashtiruvchi tomonidan o'chiriladi.
 
+### 3.17. Avtomatik xabarlar va rejalashtiruvchi
+
+Rejalashtiruvchi (`SchedulerService`) oddiy taymer bilan har **15 daqiqada**
+ishlaydi (kutubxonasiz) va har bir vazifa o'z vaqti kelganini o'zi tekshiradi:
+
+| Vazifa | Qachon | Kimga |
+| --- | --- | --- |
+| Obuna eslatmasi | Tugashiga 3 kun va 1 kun qolganda, 10:00 dan keyin | Markaz telefoni |
+| Qarz eslatmasi | Har oyning 5-kuni, 10:00 dan keyin | Qarzdor o'quvchining ota-onasi (bo'lmasa o'zi) — markaz yoqqan bo'lsa |
+| Kelmaganlik | Davomatda bugungi dars uchun «Kelmadi» belgilanganda (darhol) | Ota-ona (bo'lmasa o'quvchi) — markaz yoqqan bo'lsa |
+| Tozalash | Har safar | Eski SMS kodlar, eskirgan login urinishlari, 1 yildan eski audit va xabarlar |
+
+- **Takrorlanmaydi:** har bir xabar yuborishdan **oldin** `notifications`
+  jadvaliga voqeani nomlovchi unikal kalit bilan yoziladi
+  (`debt:<o'quvchi>:<guruh>:2026-10`). Kalit band bo'lsa, xabar ketmaydi —
+  bir nechta server nusxasi yoki qayta ishga tushish takror SMS bermaydi.
+  Yiqilgan yuborish `failed` bo'lib qoladi, qayta urinilmaydi.
+- **Kim boshqaradi:** super admin SMS sozlamalarida umumiy kalit
+  (`notifications_enabled`) va uchta shablon (`{education}`, `{student}`,
+  `{group}`, `{amount}`, `{days}`, `{date}`) — ular Eskiz kabinetida
+  tasdiqlangan bo'lishi shart. Markaz o'z sozlamalarida (`settings.manage`)
+  ota-onalarga qaysi xabarlar ketishini tanlaydi — standart holatda ikkalasi
+  ham o'chiq. Ro'yxatdan o'tish va parol kodlariga bu sozlamalar ta'sir
+  qilmaydi.
+- `NODE_ENV=test` da taymer ishga tushmaydi; testlar `tick(now)` ni
+  kerakli "hozir" bilan chaqiradi.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -494,7 +524,12 @@ sms_codes          id, phone_number, purpose (register|password_reset),
                    code_hash (sha256), attempts, expires_at,
                    consumed_at
 sms_settings       id (=1), driver (eskiz|console), eskiz_email,
-                   eskiz_password_encrypted, eskiz_from, template
+                   eskiz_password_encrypted, eskiz_from, template,
+                   notifications_enabled, subscription_template NULL,
+                   debt_template NULL, absence_template NULL  -- NULL: kodda standart
+education_settings education_id PK → educations (CASCADE), notify_absence, notify_debtors
+notifications      id, education_id NULL, kind (subscription|debt|absence),
+                   key UQ, phone_number, message, status, error, sent_at
 platform_settings  id (=1), trial_days, payment_instructions
 branches           id, education_id → educations (CASCADE), name, address NULL,
                    phone_number NULL, is_active   UQ (education_id, name)
@@ -568,6 +603,7 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | Davomat | `attendance.view` | Guruh jurnali, o'quvchi davomati |
 | | `attendance.mark` | Kunni belgilash |
 | Harakatlar tarixi | `audit.view` | Markaz audit logini ko'rish |
+| Markaz sozlamalari | `settings.manage` | Ota-onalarga SMS: kelmaganlik va qarz eslatmasi |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -835,7 +871,18 @@ vaqt — `HH:MM`.
 | --- | --- | --- | --- |
 | GET | `/audit-logs` | `audit.view` | `entity_type`, `action`, `entity_id`, `actor_id`, `from`, `to`, `limit`, `offset`; yangisi birinchi |
 
-### 7.16. Xato kodlari
+### 7.16. Markaz sozlamalari
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/education-settings` | `settings.manage` | `notify_absence`, `notify_debtors`, `notifications_available` (super admin kaliti) |
+| PATCH | `/education-settings` | `settings.manage` | `{ notify_absence?, notify_debtors? }` |
+
+SMS sozlamalari (`/sms-settings`, super admin) endi `notifications_enabled`,
+`subscription_template`, `debt_template`, `absence_template` ni ham qaytaradi
+va qabul qiladi.
+
+### 7.17. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |
@@ -858,7 +905,8 @@ vaqt — `HH:MM`.
 | `/billing` | `billing.manage` | Obuna holati, tarif tanlash, to'lov ko'rsatmasi, so'rovlar va tarix |
 | `/tariffs` | Super admin | Tariflarni boshqarish |
 | `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |
-| `/sms-settings` | Super admin | Eskiz ulanishi: rejim, email/parol, "from", shablon, sinov SMS |
+| `/sms-settings` | Super admin | Eskiz ulanishi: rejim, email/parol, "from", shablon, sinov SMS; avtomatik xabarlar kaliti va shablonlari |
+| `/settings` | `settings.manage` | Markaz sozlamalari: ota-onalarga kelmaganlik va qarz haqida SMS |
 | `/platform-settings` | Super admin | Bepul sinov muddati va to'lov ko'rsatmasi |
 | `/educations` | Super admin | Markazlar ro'yxati, yaratish/tahrirlash |
 | `/educations/:id` | Super admin | Markaz ma'lumoti, ownerlar, owner qo'shish, parol tiklash |

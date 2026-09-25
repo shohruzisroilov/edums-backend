@@ -3,7 +3,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { isProduction } from '../../config/env.config';
 import { SmsSettingsDto, UpdateSmsSettingsDto } from '../dtos/sms_settings.dto';
-import { SMS_SETTINGS_ID, SmsSettingsEntity } from '../entities/sms_settings.entity';
+import {
+  notificationTemplates,
+  SMS_SETTINGS_ID,
+  SmsSettingsEntity,
+} from '../entities/sms_settings.entity';
 import { encryptSecret } from '../utils/secret_box';
 
 const DEFAULT_TEMPLATE = 'EduMS: tasdiqlash kodi {code}';
@@ -36,6 +40,16 @@ export class SmsSettingsService {
     if (dto.eskiz_email !== undefined) settings.eskiz_email = dto.eskiz_email?.trim() || null;
     if (dto.eskiz_from !== undefined) settings.eskiz_from = dto.eskiz_from.trim();
     if (dto.template !== undefined) settings.template = dto.template.trim();
+    if (dto.notifications_enabled !== undefined) {
+      settings.notifications_enabled = dto.notifications_enabled;
+    }
+    if (dto.subscription_template !== undefined) {
+      settings.subscription_template = dto.subscription_template.trim();
+    }
+    if (dto.debt_template !== undefined) settings.debt_template = dto.debt_template.trim();
+    if (dto.absence_template !== undefined) {
+      settings.absence_template = dto.absence_template.trim();
+    }
     // An empty password means "leave it as it is": the form never shows the
     // stored one, so the super admin cannot be expected to retype it.
     if (dto.eskiz_password) settings.eskiz_password_encrypted = encryptSecret(dto.eskiz_password);
@@ -78,12 +92,18 @@ export class SmsSettingsService {
 }
 
 function toView(settings: SmsSettingsEntity): SmsSettingsDto {
+  const templates = notificationTemplates(settings);
+
   return {
     driver: settings.driver,
     eskiz_email: settings.eskiz_email,
     has_eskiz_password: !!settings.eskiz_password_encrypted,
     eskiz_from: settings.eskiz_from,
     template: settings.template,
+    notifications_enabled: settings.notifications_enabled,
+    subscription_template: templates.subscription,
+    debt_template: templates.debt,
+    absence_template: templates.absence,
     updated_at: settings.updated_at,
   };
 }

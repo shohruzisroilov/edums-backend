@@ -22,6 +22,7 @@ export const PERMISSION_CATALOG = {
   payments: ['payments.view', 'payments.create', 'payments.delete'],
   attendance: ['attendance.view', 'attendance.mark'],
   audit: ['audit.view'],
+  settings: ['settings.manage'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

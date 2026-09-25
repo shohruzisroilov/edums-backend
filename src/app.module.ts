@@ -8,6 +8,7 @@ import { BillingModule } from './billing/billing.module';
 import { BranchesModule } from './branches/branches.module';
 import { CoursesModule } from './courses/courses.module';
 import { getDatabaseConfig } from './config/database.config';
+import { EducationSettingsModule } from './education_settings/education_settings.module';
 import { EducationsModule } from './educations/educations.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthModule } from './health/health.module';
@@ -17,6 +18,7 @@ import { PermissionsModule } from './permissions/permissions.module';
 import { PlatformSettingsModule } from './platform_settings/platform_settings.module';
 import { RolesModule } from './roles/roles.module';
 import { RoomsModule } from './rooms/rooms.module';
+import { SchedulerModule } from './scheduler/scheduler.module';
 import { SmsModule } from './sms/sms.module';
 import { StudentsModule } from './students/students.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
@@ -53,6 +55,8 @@ import { UsersModule } from './users/users.module';
     LeadsModule,
     PaymentsModule,
     AttendanceModule,
+    EducationSettingsModule,
+    SchedulerModule,
   ],
 })
 export class AppModule {}

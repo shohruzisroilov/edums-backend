@@ -92,8 +92,10 @@ export class SubscriptionsService {
   }
 
   /** getStatus for a whole page of educations in one query. */
-  async getStatuses(education_ids: string[]): Promise<Map<string, SubscriptionStatusDto>> {
-    const now = new Date();
+  async getStatuses(
+    education_ids: string[],
+    now: Date = new Date(),
+  ): Promise<Map<string, SubscriptionStatusDto>> {
     const upcoming = education_ids.length
       ? await this.subscription_repository.find({
           where: { education_id: In(education_ids), ends_at: MoreThan(now) },

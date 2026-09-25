@@ -66,6 +66,14 @@ export class SmsService {
   }
 
   /**
+   * Sends any text — the automatic reminders. Throws with the provider's
+   * reason, so the caller can record why a message did not go out.
+   */
+  async sendMessage(phone_number: string, message: string): Promise<void> {
+    await this.deliver(await this.settings_service.get(), phone_number, message);
+  }
+
+  /**
    * For the super admin checking the settings: unlike sendCode, the reason of
    * a failure is returned to them instead of a generic message.
    */

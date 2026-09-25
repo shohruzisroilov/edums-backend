@@ -56,6 +56,7 @@ async function bootstrap() {
     .addTag('Student payments', 'Oquvchi tolovlari, balans va qarzdorlar')
     .addTag('Attendance', 'Davomat')
     .addTag('Audit log', 'Harakatlar tarixi')
+    .addTag('Education settings', 'Markaz sozlamalari — ota-onalarga SMS')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
