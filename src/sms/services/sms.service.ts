@@ -87,8 +87,8 @@ export class SmsService {
     message: string,
   ): Promise<void> {
     if (settings.driver === 'console') {
-      // Refused here too, not only on save: the row may have been seeded
-      // from an old .env before the server was switched to production.
+      // Refused here too, not only on save: the row starts in console mode
+      // and may still be in it when the server is switched to production.
       if (isProduction()) {
         throw new Error('Console SMS mode is not allowed in production');
       }

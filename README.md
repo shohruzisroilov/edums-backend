@@ -38,6 +38,35 @@ Swagger: `http://localhost:4000/api-docs`. Super admin: `.env` dagi
 Dev rejimda (`NODE_ENV` ≠ `production`) TypeORM sxemani o'zi sinxronlaydi;
 production'da faqat migratsiyalar.
 
+**`.env`** — `.env.example` da faqat majburiy kalitlar:
+
+| O'zgaruvchi | Ma'nosi |
+| --- | --- |
+| `NODE_ENV` | `development` yoki `production` |
+| `PORT` | Backend porti — frontend `4000` ni kutadi |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL |
+| `JWT_SECRET` | Token imzolash kaliti. Production'da majburiy va standartdan farqli bo'lishi shart |
+| `CORS_ORIGIN` | Frontend manzili (vergul bilan bir nechta). Berilmasa `*` |
+| `SUPERADMIN_PHONE_NUMBER`, `SUPERADMIN_PASSWORD` | `npm run seed` yaratadigan super admin |
+
+Ixtiyoriy — kerak bo'lganda `.env` ga qo'shiladi, berilmasa standart qiymat
+ishlatiladi:
+
+| O'zgaruvchi | Standart | Ma'nosi |
+| --- | --- | --- |
+| `HOST` | `localhost` | Server tinglaydigan manzil |
+| `LOG_LEVEL` | — | `debug` — SQL so'rovlari ham logga chiqadi |
+| `DB_POOL_MIN`, `DB_POOL_MAX` | `2`, `10` | Baza ulanishlari soni |
+| `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | `false`, `true` | Boshqariladigan bazalar (Neon, Supabase, RDS) uchun `DB_SSL=true`, kerak bo'lsa `DB_SSL_REJECT_UNAUTHORIZED=false` |
+| `JWT_EXPIRE` | `7d` | Token amal qilish muddati |
+| `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | `uploads`, `10` | Yuklangan fayllar papkasi va hajm chegarasi |
+| `TRIAL_DAYS` | `7` | Yangi markazning bepul sinov muddati (kun) |
+| `PAYMENT_INSTRUCTIONS` | bo'sh | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
+| `SETTINGS_SECRET` | `JWT_SECRET` | Bazadagi Eskiz parolini shifrlash kaliti. Bu kalit (yoki berilmagan bo'lsa `JWT_SECRET`) o'zgartirilsa, Eskiz parolini panelda qayta kiritish kerak |
+
+SMS (Eskiz) sozlamalari `.env` da yo'q — ular super admin panelida
+boshqariladi (pastda).
+
 ---
 
 ## Papka tuzilishi
@@ -79,16 +108,10 @@ bazadan oladi (`AccessService`) → obuna tugagan bo'lsa `402` (faqat
 `@RequirePermissions('users.create')` bilan solishtiradi → natija handlerga
 `@CurrentAccess()` orqali beriladi.
 
-**`.env` dagi billing sozlamalari:**
-
-| O'zgaruvchi | Ma'nosi |
-| --- | --- |
-| `TRIAL_DAYS` | Yangi markazning bepul sinov muddati (standart 7) |
-| `PAYMENT_INSTRUCTIONS` | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
-| `SETTINGS_SECRET` | (ixtiyoriy) Bazadagi maxfiy sozlamalarni (Eskiz paroli) shifrlash kaliti. Berilmasa `JWT_SECRET` ishlatiladi. O'zgartirilsa, Eskiz parolini panelda qayta kiritish kerak |
-
 **SMS (Eskiz) sozlamalari** super admin panelida — `/sms-settings` sahifasida
-boshqariladi va `sms_settings` jadvalida (bitta qator) saqlanadi:
+boshqariladi va `sms_settings` jadvalida (bitta qator) saqlanadi. Birinchi
+ishga tushishda qator `console` rejimida yaratiladi; Eskiz akkaunti faqat
+panelda kiritiladi:
 
 | Maydon | Ma'nosi |
 | --- | --- |
@@ -99,10 +122,6 @@ boshqariladi va `sms_settings` jadvalida (bitta qator) saqlanadi:
 "Sinov SMS" tugmasi saqlangan sozlamalar bilan `123456` kodini yuboradi va
 Eskiz xatosini to'g'ridan-to'g'ri ko'rsatadi.
 
-Eski `.env` dagi `SMS_DRIVER`, `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM`,
-`SMS_TEMPLATE` faqat bir marta — jadval bo'sh bo'lganda boshlang'ich qiymat
-sifatida o'qiladi; keyin ular e'tiborga olinmaydi.
-
 Lokal ishlashda (`console` rejimi) ro'yxatdan o'tish kodi backend
 terminalida chiqadi: `[SMS console] +998901234567: EduMS: tasdiqlash kodi 123456`.
 
@@ -112,16 +131,6 @@ ham yo'q). Rejim `eskiz`ga o'tkazilsa yoki `NODE_ENV=production` bo'lsa,
 bu imkoniyat o'chadi. Raqam login bo'lgani uchun u bilan faqat bir marta
 ro'yxatdan o'tish mumkin — qayta sinash uchun o'sha foydalanuvchi va markazni
 bazadan butunlay o'chirish kerak.
-
---- | --- |
-| `TRIAL_DAYS` | Yangi markazning bepul sinov muddati (standart 7) |
-| `PAYMENT_INSTRUCTIONS` | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
-| `SMS_DRIVER` | `console` — kod server logiga chiqadi (lokal ishlash uchun); `eskiz` — haqiqiy SMS. Production'da `console` taqiqlangan |
-| `ESKIZ_EMAIL`, `ESKIZ_PASSWORD`, `ESKIZ_FROM` | Eskiz.uz kabineti ma'lumotlari |
-| `SMS_TEMPLATE` | SMS matni, `{code}` — kod. Eskiz kabinetida tasdiqlangan shablon bilan **aynan bir xil** bo'lishi shart, aks holda Eskiz yubormaydi |
-
-Lokal ishlashda (`SMS_DRIVER=console`) ro'yxatdan o'tish kodi backend
-terminalida chiqadi: `[SMS_DRIVER=console] +998901234567: EduMS: tasdiqlash kodi 123456`.
 
 ---
 
