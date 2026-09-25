@@ -72,6 +72,7 @@ ishlatiladi:
 | `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | `false`, `true` | Boshqariladigan bazalar (Neon, Supabase, RDS) uchun `DB_SSL=true`, kerak bo'lsa `DB_SSL_REJECT_UNAUTHORIZED=false` |
 | `JWT_EXPIRE` | `7d` | Token amal qilish muddati |
 | `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | `uploads`, `10` | Yuklangan fayllar papkasi va hajm chegarasi |
+| `TRUST_PROXY` | — | Proksi (nginx) ortida `1`: mijoz IP'si `X-Forwarded-For` dan olinadi — saytdagi formaning limiti shunga tayanadi |
 | `SETTINGS_SECRET` | `JWT_SECRET` | Bazadagi Eskiz parolini shifrlash kaliti. Bu kalit (yoki berilmagan bo'lsa `JWT_SECRET`) o'zgartirilsa, Eskiz parolini panelda qayta kiritish kerak |
 
 SMS (Eskiz) sozlamalari, sinov muddati va to'lov ko'rsatmasi `.env` da yo'q —
@@ -111,6 +112,7 @@ beradi — `.env` dagi `DB_*` ishlatilmaydi.
 | `BACKEND_PORT`, `FRONTEND_PORT` | `4000`, `3000` | Tashqi portlar |
 | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_FILES_URL` | `http://localhost:4000/api`, `http://localhost:4000` | Brauzer backendga murojaat qiladigan manzil. Frontend build vaqtida kodga yoziladi — o'zgarsa `--build` bilan qayta yig'iladi |
 | `CORS_ORIGIN` | `http://localhost:3000` | Frontend manzili |
+| `TRUST_PROXY` | — | Oldiga nginx/Caddy qo'yilsa `1` |
 
 Portlar yoki domen o'zgarsa, juftlari birga o'zgaradi: `BACKEND_PORT` ↔
 `NEXT_PUBLIC_API_URL`, `FRONTEND_PORT` ↔ `CORS_ORIGIN`. Bazaning porti
@@ -167,6 +169,7 @@ src/
   groups/                 # guruhlar, band vaqt tekshiruvi va dars jadvali
   students/               # o'quvchilar va ularning guruhlardagi davrlari (group_students)
   leads/                  # lidlar — potensial o'quvchilar voronkasi, o'quvchiga aylantirish
+  lead_forms/             # markaz saytidagi forma: kalit, ochiq API, vidjet (widget/lead-form.js)
   payments/               # o'quvchi to'lovlari (kassa), balans va qarzdorlar
   attendance/             # davomat — oy jurnali va kunni belgilash
   audit/                  # harakatlar tarixi (global: har bir modul yozadi)
@@ -248,6 +251,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 8 | Harakatlar tarixi (audit log), avtomatik SMS eslatmalar va rejalashtiruvchi | **Tayyor** |
 | 9 | Dashboard va hisobotlar, xarajatlar, o'qituvchi oyligi | **Tayyor** |
 | 10 | Docker Compose va CI (GitHub Actions) | **Tayyor** |
+| 11 | Saytdan lid qabul qilish: vidjet, ochiq API, Tilda webhook | **Tayyor** |
 
 Har bir yangi bosqich o'z ruxsatlarini katalogga qo'shadi (5-bo'lim) — rollar
 tizimining o'zi o'zgarmaydi.
@@ -560,6 +564,51 @@ ishlaydi (kutubxonasiz) va har bir vazifa o'z vaqti kelganini o'zi tekshiradi:
   o'chadi; bu xarajatni alohida o'chirib bo'lmaydi (`400`).
 - Dashboard: shu oy xarajati va sof foyda (tushum − xarajat).
 
+### 3.20. Saytdan lid qabul qilish
+
+Markaz o'z saytidagi formani tizimga ulaydi — saytdan kelgan ariza lid bo'lib
+tushadi (`source=website`, `status=new`). Yo'riqnoma va kod namunalari
+interfeysda: `/settings` → "Saytdan lid qabul qilish".
+
+- **Kalit.** Markazda bitta forma bo'ladi; `settings.manage` uni yoqadi,
+  kalitini yangilaydi yoki o'chiradi. Kalit sir emas (sayt kodida ko'rinadi)
+  va faqat lid qo'sha oladi. Yangilanganda eski kalit darhol ishlamay qoladi —
+  begona saytda ishlatilsa yoki spam kelsa shunday qilinadi.
+- **Ulash usullari:**
+  1. **Vidjet** — `<script src=".../api/public/lead-form.js" data-key="...">`.
+     Forma skript turgan joyga chiziladi (Shadow DOM — sayt stillari bilan
+     aralashmaydi), 4 tilda, kurs tanlovi bilan. Atributlar: `data-lang`,
+     `data-color`, `data-title`, `data-course`, `data-source`, `data-target`.
+     Yuborilgach `document` da `edums:lead` hodisasi chiqadi (reklama pikseli
+     uchun), sahifa manzilidagi `utm_*` lid izohiga yoziladi.
+  2. **O'z formasi** — `POST /api/public/lead-forms/:key/leads`, JSON yoki
+     form-urlencoded.
+  3. **Tilda va boshqa webhook'lar** — o'sha manzil. Tilda'ning `test=test`
+     tekshiruvi hech narsa yaratmaydi; javob doim `200` (Tilda faqat shuni
+     qabul qiladi).
+- **Maydonlar** katta-kichik harfsiz va bir nechta nom bilan o'qiladi:
+  ism — `first_name`/`name`/`Name`/`fio`, telefon — `phone_number`/`phone`/`Phone`,
+  izoh — `note`/`comment`/`message`. Familiya berilmasa, ismdagi birinchi
+  so'zdan keyingisi familiyaga ajratiladi. Telefon `+998` ga keltiriladi
+  (`90 123 45 67`, `+998 (90) 123-45-67`); O'zbekiston raqami bo'lmasa `400`.
+  `email` va `utm_source`/`utm_medium`/`utm_campaign` izohga yoziladi.
+  Noma'lum maydonlar e'tiborga olinmaydi.
+- **Kurs** (`course_id`) — markazning faol kursi bo'lmasa, lid kurssiz
+  saqlanadi: ariza kursdan muhimroq.
+- **Takroriy ariza.** Shu telefondan ochiq lid (`new`, `contacted`, `trial`)
+  bo'lsa, yangisi yaratilmaydi — ariza o'sha lidning izohiga sana bilan
+  yoziladi. `won`/`lost` bo'lsa — yangi lid.
+- **Spamdan himoya:** yashirin `website` maydoni to'ldirilgan ariza jimgina
+  tashlab yuboriladi (javob baribir `200`); bir manzildan 10 daqiqada 10 ta,
+  bitta formaga soatiga 200 ta so'rov (`429`). Hisob jarayon xotirasida —
+  bitta instansiya uchun. Proksi (nginx) ortida `TRUST_PROXY=1` kerak, aks
+  holda hamma tashrif buyuruvchi bitta manzil bo'lib ko'rinadi.
+- Faol bo'lmagan (`suspended`, `inactive`, o'chirilgan) markazning formasi
+  `404` qaytaradi. Obunasi tugagan markaz lidlarni qabul qilaveradi — ularni
+  to'lovdan keyin ko'radi.
+- `/api/public/*` ga istalgan domendan CORS ochiq; qolgan API faqat
+  `CORS_ORIGIN` ga.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -662,6 +711,7 @@ audit_logs         id, education_id NULL, actor_type, actor_id, action, entity_t
 leads              id, education_id → educations (CASCADE), branch_id, course_id,
                    student_id (hammasi SET NULL), first_name, last_name NULL,
                    phone_number, source, status, note
+lead_forms         id, education_id → educations (CASCADE) UQ, key varchar(32) UQ
 login_attempts     id, scope (user|super_admin), phone_number, created_at
                    -- faqat muvaffaqiyatsiz urinishlar
 ```
@@ -705,7 +755,7 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | Davomat | `attendance.view` | Guruh jurnali, o'quvchi davomati |
 | | `attendance.mark` | Kunni belgilash |
 | Harakatlar tarixi | `audit.view` | Markaz audit logini ko'rish |
-| Markaz sozlamalari | `settings.manage` | Ota-onalarga SMS: kelmaganlik va qarz eslatmasi |
+| Markaz sozlamalari | `settings.manage` | Ota-onalarga SMS: kelmaganlik va qarz eslatmasi; saytdagi forma kaliti |
 | Hisobotlar | `reports.view` | Bosh sahifa (dashboard): tushum, qarz, davomat, voronka |
 | Xarajatlar | `expenses.view` | Xarajatlar ro'yxati va yig'indisi |
 | | `expenses.manage` | Xarajat qo'shish va o'chirish |
@@ -1012,7 +1062,18 @@ va qabul qiladi.
 | POST | `/salaries/payouts` | `salaries.manage` | `{ user_id, month, amount, paid_at?, note? }` — xarajat bilan birga |
 | DELETE | `/salaries/payouts/:id` | `salaries.manage` | Xarajati bilan birga bekor qilish |
 
-### 7.19. Xato kodlari
+### 7.19. Saytdagi forma
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/lead-form` | `settings.manage` | `{ key, created_at, updated_at }` yoki `null` — o'chirilgan |
+| POST | `/lead-form` | `settings.manage` | Yoqish yoki kalitni yangilash (`201`) |
+| DELETE | `/lead-form` | `settings.manage` | O'chirish; yoqilmagan bo'lsa `404` |
+| GET | `/public/lead-form.js` | Ochiq | Vidjet skripti |
+| GET | `/public/lead-forms/:key` | Ochiq | `{ education_name, courses: [{ id, name }] }` — faol kurslar |
+| POST | `/public/lead-forms/:key/leads` | Ochiq | Ariza — 3.20. Javob `200` `{ success, message }`; `400`, `404`, `429` |
+
+### 7.20. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |
@@ -1022,7 +1083,7 @@ va qabul qiladi.
 | 403 | Ruxsat yetmaydi, 6-bo'limdagi qoidalar buzilgan, markaz faol emas |
 | 404 | Yozuv yo'q yoki boshqa markazga tegishli |
 | 409 | Telefon, rol/tarif/filial/kurs/xona nomi band; rol foydalanuvchilarga biriktirilgan; filial/kurs/xona/guruh ishlatilmoqda; xona yoki o'qituvchi shu vaqtda band |
-| 429 | SMS kod juda tez-tez so'ralgan; login'da 15 daqiqada 5 marta noto'g'ri parol |
+| 429 | SMS kod juda tez-tez so'ralgan; login'da 15 daqiqada 5 marta noto'g'ri parol; saytdagi formaga juda ko'p so'rov |
 
 ## 8. Frontend
 
@@ -1038,7 +1099,7 @@ va qabul qiladi.
 | `/tariffs` | Super admin | Tariflarni boshqarish |
 | `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |
 | `/sms-settings` | Super admin | Eskiz ulanishi: rejim, email/parol, "from", shablon, sinov SMS; avtomatik xabarlar kaliti va shablonlari |
-| `/settings` | `settings.manage` | Markaz sozlamalari: ota-onalarga kelmaganlik va qarz haqida SMS |
+| `/settings` | `settings.manage` | Markaz sozlamalari: ota-onalarga kelmaganlik va qarz haqida SMS; saytdan lid qabul qilish — kalit, vidjet kodi va ko'rinishi, API va Tilda yo'riqnomasi |
 | `/platform-settings` | Super admin | Bepul sinov muddati va to'lov ko'rsatmasi |
 | `/educations` | Super admin | Markazlar ro'yxati, yaratish/tahrirlash |
 | `/educations/:id` | Super admin | Markaz ma'lumoti, ownerlar, owner qo'shish, parol tiklash |

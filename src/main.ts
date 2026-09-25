@@ -53,6 +53,8 @@ async function bootstrap() {
     .addTag('Students', 'Oquvchilar')
     .addTag('Enrollments', 'Oquvchilarning guruhlardagi davrlari')
     .addTag('Leads', 'Lidlar — potensial oquvchilar voronkasi')
+    .addTag('Lead form', 'Markaz saytidagi forma — kalitni boshqarish')
+    .addTag('Public lead form', 'Saytdan lid qabul qilish — login talab qilinmaydi')
     .addTag('Student payments', 'Oquvchi tolovlari, balans va qarzdorlar')
     .addTag('Attendance', 'Davomat')
     .addTag('Audit log', 'Harakatlar tarixi')

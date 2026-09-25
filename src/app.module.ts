@@ -13,6 +13,7 @@ import { EducationsModule } from './educations/educations.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthModule } from './health/health.module';
+import { LeadFormsModule } from './lead_forms/lead_forms.module';
 import { LeadsModule } from './leads/leads.module';
 import { PaymentsModule } from './payments/payments.module';
 import { PermissionsModule } from './permissions/permissions.module';
@@ -56,6 +57,7 @@ import { UsersModule } from './users/users.module';
     GroupsModule,
     StudentsModule,
     LeadsModule,
+    LeadFormsModule,
     PaymentsModule,
     AttendanceModule,
     EducationSettingsModule,

@@ -34,6 +34,11 @@ export class TestApi {
     return this.request<T>('DELETE', path, options);
   }
 
+  /** Plain fetch against the API — for bodies that are not JSON and for headers. */
+  raw(path: string, init?: RequestInit): Promise<Response> {
+    return fetch(`${this.base_url}${path}`, init);
+  }
+
   async request<T = any>(
     method: string,
     path: string,
