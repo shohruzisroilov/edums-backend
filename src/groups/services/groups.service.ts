@@ -1,0 +1,311 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import { BranchesService } from '../../branches/services/branches.service';
+import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { isForeignKeyViolation } from '../../common/utils/db_errors';
+import { CoursesService } from '../../courses/services/courses.service';
+import { RoomsService } from '../../rooms/services/rooms.service';
+import { UsersService } from '../../users/services/users.service';
+import {
+  CreateGroupDto,
+  GroupResponseDto,
+  ListGroupsDto,
+  ScheduleQueryDto,
+  UpdateGroupDto,
+} from '../dtos/group.dto';
+import { GroupEntity, GroupStatus } from '../entities/group.entity';
+
+@Injectable()
+export class GroupsService {
+  constructor(
+    @InjectRepository(GroupEntity)
+    private readonly group_repository: Repository<GroupEntity>,
+    private readonly branches_service: BranchesService,
+    private readonly courses_service: CoursesService,
+    private readonly rooms_service: RoomsService,
+    private readonly users_service: UsersService,
+  ) {}
+
+  async findAll(
+    query: ListGroupsDto,
+    education_id: string,
+  ): Promise<PaginatedResult<GroupResponseDto>> {
+    const qb = this.baseQuery(education_id);
+
+    if (query.search) {
+      qb.andWhere('grp.name ILIKE :search', { search: `%${query.search}%` });
+    }
+    if (query.branch_id) qb.andWhere('grp.branch_id = :branch_id', { branch_id: query.branch_id });
+    if (query.course_id) qb.andWhere('grp.course_id = :course_id', { course_id: query.course_id });
+    if (query.teacher_id) {
+      qb.andWhere('grp.teacher_id = :teacher_id', { teacher_id: query.teacher_id });
+    }
+    if (query.status) qb.andWhere('grp.status = :status', { status: query.status });
+
+    const [groups, count] = await qb
+      // Active before finished, then alphabetically.
+      .orderBy('grp.status', 'ASC')
+      .addOrderBy('grp.name', 'ASC')
+      .take(query.limit)
+      .skip(query.offset)
+      .getManyAndCount();
+
+    return paginated(groups.map(toResponse), count, query);
+  }
+
+  /** The week: every active group, earliest lesson first. */
+  async findSchedule(query: ScheduleQueryDto, education_id: string): Promise<GroupResponseDto[]> {
+    const qb = this.baseQuery(education_id).andWhere('grp.status = :status', {
+      status: GroupStatus.ACTIVE,
+    });
+
+    if (query.branch_id) qb.andWhere('grp.branch_id = :branch_id', { branch_id: query.branch_id });
+    if (query.teacher_id) {
+      qb.andWhere('grp.teacher_id = :teacher_id', { teacher_id: query.teacher_id });
+    }
+    if (query.room_id) qb.andWhere('grp.room_id = :room_id', { room_id: query.room_id });
+
+    const groups = await qb
+      .orderBy('grp.lesson_start', 'ASC')
+      .addOrderBy('grp.name', 'ASC')
+      .getMany();
+
+    return groups.map(toResponse);
+  }
+
+  async findOne(id: string, education_id: string): Promise<GroupResponseDto> {
+    return toResponse(await this.findEntity(id, education_id));
+  }
+
+  /** Another education's group is a 404: confirming it exists would leak it. */
+  async findEntity(id: string, education_id: string): Promise<GroupEntity> {
+    const group = await this.baseQuery(education_id).andWhere('grp.id = :id', { id }).getOne();
+
+    if (!group) {
+      throw new NotFoundException(`Group with id ${id} not found`);
+    }
+
+    return group;
+  }
+
+  async create(dto: CreateGroupDto, education_id: string): Promise<GroupResponseDto> {
+    const course = await this.courses_service.findUsable(dto.course_id, education_id);
+    await this.branches_service.findUsable(dto.branch_id, education_id);
+
+    const group = this.group_repository.create({
+      education_id,
+      name: dto.name,
+      course_id: course.id,
+      branch_id: dto.branch_id,
+      teacher_id: dto.teacher_id ?? null,
+      room_id: dto.room_id ?? null,
+      price: dto.price ?? course.price,
+      start_date: dto.start_date,
+      end_date: dto.end_date ?? null,
+      lesson_days: sortDays(dto.lesson_days),
+      lesson_start: dto.lesson_start,
+      lesson_end: dto.lesson_end,
+      status: dto.status ?? GroupStatus.ACTIVE,
+    });
+
+    if (group.teacher_id) {
+      await this.users_service.findActiveMember(group.teacher_id, education_id);
+    }
+    if (group.room_id) {
+      await this.rooms_service.findUsable(group.room_id, group.branch_id, education_id);
+    }
+
+    await this.assertValid(group);
+    const saved = await this.group_repository.save(group);
+
+    return this.findOne(saved.id, education_id);
+  }
+
+  /**
+   * Only what changes is checked for being usable: a group may keep a
+   * teacher, room, course or branch that has since been deactivated.
+   */
+  async update(id: string, dto: UpdateGroupDto, education_id: string): Promise<GroupResponseDto> {
+    const group = await this.findEntity(id, education_id);
+
+    const branch_changed = dto.branch_id !== undefined && dto.branch_id !== group.branch_id;
+    const room_changed = dto.room_id !== undefined && dto.room_id !== group.room_id;
+
+    if (dto.course_id !== undefined && dto.course_id !== group.course_id) {
+      await this.courses_service.findUsable(dto.course_id, education_id);
+    }
+    if (branch_changed) {
+      await this.branches_service.findUsable(dto.branch_id, education_id);
+    }
+    if (dto.teacher_id && dto.teacher_id !== group.teacher_id) {
+      await this.users_service.findActiveMember(dto.teacher_id, education_id);
+    }
+
+    if (dto.name !== undefined) group.name = dto.name;
+    if (dto.course_id !== undefined) group.course_id = dto.course_id;
+    if (dto.branch_id !== undefined) group.branch_id = dto.branch_id;
+    if (dto.teacher_id !== undefined) group.teacher_id = dto.teacher_id;
+    if (dto.room_id !== undefined) group.room_id = dto.room_id;
+    if (dto.price !== undefined) group.price = dto.price;
+    if (dto.start_date !== undefined) group.start_date = dto.start_date;
+    if (dto.end_date !== undefined) group.end_date = dto.end_date;
+    if (dto.lesson_days !== undefined) group.lesson_days = sortDays(dto.lesson_days);
+    if (dto.lesson_start !== undefined) group.lesson_start = dto.lesson_start;
+    if (dto.lesson_end !== undefined) group.lesson_end = dto.lesson_end;
+    if (dto.status !== undefined) group.status = dto.status;
+
+    // A room belongs to one branch: moving the group checks it again.
+    if (group.room_id && (room_changed || branch_changed)) {
+      await this.rooms_service.findUsable(group.room_id, group.branch_id, education_id);
+    }
+
+    await this.assertValid(group);
+
+    // update(), not save(): the loaded relations would win over the changed
+    // FK columns on save.
+    await this.group_repository.update(group.id, {
+      name: group.name,
+      course_id: group.course_id,
+      branch_id: group.branch_id,
+      teacher_id: group.teacher_id,
+      room_id: group.room_id,
+      price: group.price,
+      start_date: group.start_date,
+      end_date: group.end_date,
+      lesson_days: group.lesson_days,
+      lesson_start: group.lesson_start,
+      lesson_end: group.lesson_end,
+      status: group.status,
+    });
+
+    return this.findOne(id, education_id);
+  }
+
+  /** A group with students (or their payments and attendance) is refused by the database. */
+  async remove(id: string, education_id: string): Promise<GroupEntity> {
+    const group = await this.findEntity(id, education_id);
+
+    try {
+      await this.group_repository.delete({ id: group.id });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ConflictException(
+          'Guruhda oquvchilar yoki tolovlar bor — uni ochirib bolmaydi, tugatilgan deb belgilang',
+        );
+      }
+      throw error;
+    }
+
+    return group;
+  }
+
+  private baseQuery(education_id: string): SelectQueryBuilder<GroupEntity> {
+    return (
+      this.group_repository
+        // "group" is a reserved word in SQL, hence the alias.
+        .createQueryBuilder('grp')
+        .leftJoinAndSelect('grp.branch', 'branch')
+        .leftJoinAndSelect('grp.course', 'course')
+        .leftJoinAndSelect('grp.teacher', 'teacher')
+        .leftJoinAndSelect('grp.room', 'room')
+        .where('grp.education_id = :education_id', { education_id })
+    );
+  }
+
+  private async assertValid(group: GroupEntity): Promise<void> {
+    if (group.lesson_end <= group.lesson_start) {
+      throw new BadRequestException('Dars tugash vaqti boshlanishidan keyin bolishi kerak');
+    }
+    if (group.end_date && group.end_date < group.start_date) {
+      throw new BadRequestException('Tugash sanasi boshlanish sanasidan oldin bolmasligi kerak');
+    }
+
+    await this.assertNoOverlap(group);
+  }
+
+  /**
+   * A room, and a teacher, can be in one active group's lesson at a time:
+   * weekdays, hours and date ranges must not all overlap.
+   */
+  private async assertNoOverlap(group: GroupEntity): Promise<void> {
+    if (group.status !== GroupStatus.ACTIVE || (!group.room_id && !group.teacher_id)) {
+      return;
+    }
+
+    const qb = this.group_repository
+      .createQueryBuilder('other')
+      .where('other.education_id = :education_id', { education_id: group.education_id })
+      .andWhere('other.status = :active', { active: GroupStatus.ACTIVE })
+      .andWhere('other.lesson_days && CAST(:days AS smallint[])', { days: group.lesson_days })
+      .andWhere('other.lesson_start < :end AND other.lesson_end > :start', {
+        start: group.lesson_start,
+        end: group.lesson_end,
+      })
+      .andWhere('(other.end_date IS NULL OR other.end_date >= :start_date)', {
+        start_date: group.start_date,
+      })
+      .andWhere(
+        new Brackets((w) => {
+          if (group.room_id) w.orWhere('other.room_id = :room_id', { room_id: group.room_id });
+          if (group.teacher_id) {
+            w.orWhere('other.teacher_id = :teacher_id', { teacher_id: group.teacher_id });
+          }
+        }),
+      );
+
+    if (group.end_date) {
+      qb.andWhere('other.start_date <= :end_date', { end_date: group.end_date });
+    }
+    if (group.id) {
+      qb.andWhere('other.id != :id', { id: group.id });
+    }
+
+    const clash = await qb.getOne();
+
+    if (!clash) {
+      return;
+    }
+
+    throw new ConflictException(
+      group.room_id && clash.room_id === group.room_id
+        ? `Xona band: shu vaqtda «${clash.name}» guruhining darsi bor`
+        : `Oqituvchi band: shu vaqtda «${clash.name}» guruhida darsi bor`,
+    );
+  }
+}
+
+function sortDays(days: number[]): number[] {
+  return [...days].sort((a, b) => a - b);
+}
+
+function toResponse(group: GroupEntity): GroupResponseDto {
+  return {
+    id: group.id,
+    name: group.name,
+    course: { id: group.course.id, name: group.course.name },
+    branch: { id: group.branch.id, name: group.branch.name },
+    teacher: group.teacher
+      ? {
+          id: group.teacher.id,
+          first_name: group.teacher.first_name,
+          last_name: group.teacher.last_name,
+        }
+      : null,
+    room: group.room ? { id: group.room.id, name: group.room.name } : null,
+    price: group.price,
+    start_date: group.start_date,
+    end_date: group.end_date,
+    lesson_days: group.lesson_days,
+    lesson_start: group.lesson_start,
+    lesson_end: group.lesson_end,
+    status: group.status,
+    created_at: group.created_at,
+    updated_at: group.updated_at,
+  };
+}

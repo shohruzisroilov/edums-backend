@@ -104,6 +104,9 @@ src/
   sms/                    # SMS yuborish (Eskiz yoki console) va uning sozlamalari
   platform_settings/      # sinov muddati, to'lov ko'rsatmasi — super admin sozlaydi
   branches/               # markaz filiallari
+  rooms/                  # filial xonalari
+  courses/                # kurslar (guruh uchun standart narx)
+  groups/                 # guruhlar, band vaqt tekshiruvi va dars jadvali
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -168,7 +171,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 1 | Super admin, o'quv markazlar (tenant), foydalanuvchilar, dinamik rollar va ruxsatlar | **Tayyor** |
 | 1.5 | Landing page, o'zi ro'yxatdan o'tish (SMS), 7 kunlik sinov, dinamik tariflar, qo'lda to'lov | **Tayyor** |
 | 2 | Filiallar | **Tayyor** |
-| 3 | Kurslar va guruhlar | Rejada |
+| 3 | Kurslar, guruhlar, xonalar va dars jadvali | **Tayyor** |
 | 4 | O'quvchilar | Rejada |
 | 5 | O'quvchi to'lovlari va davomat | Rejada |
 | 6 | Click / Payme orqali avtomatik to'lov | Rejada |
@@ -313,6 +316,31 @@ filialli markaz bu haqda o'ylamasa ham bo'ladi.
 - Filiallar ro'yxatini (`GET /branches`) har bir login qilgan foydalanuvchi
   oladi: filial tanlash boshqa formalarda kerak. Boshqarish — ruxsat bilan.
 
+### 3.11. Kurslar, xonalar va guruhlar
+
+- **Kurs** — markaz o'qitadigan narsa ("IELTS", "Ingliz tili — Beginner"):
+  nom, oylik narx, davomiyligi (oy). Nofaol kurs uchun yangi guruh ochilmaydi.
+- **Xona** — filialning xonasi: nom (filial ichida unikal), sig'imi. Filial
+  ruxsatlari (`branches.update`) bilan boshqariladi. Filialini o'zgartirib
+  bo'lmaydi.
+- **Guruh** — bitta kurs, bitta filial, (ixtiyoriy) o'qituvchi va xona; dars
+  kunlari (ISO: 1 — dushanba … 7 — yakshanba), boshlanish/tugash vaqti,
+  boshlanish va (ixtiyoriy) tugash sanasi, **oylik narxi**. Narx berilmasa
+  kurs narxi olinadi; keyin kurs narxi o'zgarsa guruh narxi o'zgarmaydi.
+- O'qituvchi — markazning istalgan **faol** foydalanuvchisi (alohida "o'qituvchi"
+  jadvali yo'q: kim o'qituvchi ekanini markaz rollar bilan belgilaydi).
+  `GET /users/options` — faqat id va ism, login yetarli.
+- **Band vaqt:** faol guruhlar orasida bitta xona yoki bitta o'qituvchi bir
+  vaqtda ikki darsda bo'la olmaydi — hafta kunlari, soatlar va sana
+  oraliqlari kesishsa `409` va to'qnashgan guruh nomi qaytadi. Darslar ketma-ket
+  (14:00–15:30 va 15:30–17:00) bo'lishi mumkin. Tugagan (`finished`) guruh
+  jadvaldan chiqadi va hech narsani band qilmaydi.
+- Guruh tahrirlanganda faqat **o'zgargan** kurs/filial/xona/o'qituvchi faol
+  bo'lishi tekshiriladi — keyin nofaol bo'lib qolgani guruhda qolaveradi.
+- Guruhi bor kurs, xona yoki filialni o'chirib bo'lmaydi (FK `RESTRICT`,
+  `409`) — ularni nofaol qilish mumkin. O'qituvchi hisobi o'chirilsa guruh
+  o'qituvchisiz qoladi (`SET NULL`).
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -377,6 +405,15 @@ sms_settings       id (=1), driver (eskiz|console), eskiz_email,
 platform_settings  id (=1), trial_days, payment_instructions
 branches           id, education_id → educations (CASCADE), name, address NULL,
                    phone_number NULL, is_active   UQ (education_id, name)
+rooms              id, education_id, branch_id → branches (RESTRICT), name,
+                   capacity NULL, is_active       UQ (branch_id, name)
+courses            id, education_id → educations (CASCADE), name, description,
+                   price, duration_months NULL, is_active   UQ (education_id, name)
+groups             id, education_id → educations (CASCADE),
+                   branch_id → branches (RESTRICT), course_id → courses (RESTRICT),
+                   teacher_id → users (SET NULL), room_id → rooms (RESTRICT),
+                   name, price, start_date, end_date NULL, lesson_days smallint[],
+                   lesson_start time, lesson_end time, status (active|finished)
 login_attempts     id, scope (user|super_admin), phone_number, created_at
                    -- faqat muvaffaqiyatsiz urinishlar
 ```
@@ -398,6 +435,14 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `branches.create` | Filial qo'shish |
 | | `branches.update` | Tahrirlash, faolsizlantirish |
 | | `branches.delete` | O'chirish (oxirgisi va band filial emas) |
+| Kurslar | `courses.view` | Kurslar sahifasi (ro'yxatning o'zi hammaga ochiq) |
+| | `courses.create` | Kurs qo'shish |
+| | `courses.update` | Tahrirlash, faolsizlantirish |
+| | `courses.delete` | O'chirish (guruhlari yo'q bo'lsa) |
+| Guruhlar | `groups.view` | Guruhlar ro'yxati va dars jadvali |
+| | `groups.create` | Guruh ochish |
+| | `groups.update` | Tahrirlash, tugatish |
+| | `groups.delete` | O'chirish (o'quvchilari yo'q bo'lsa) |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -535,7 +580,10 @@ Javob konvertlari:
 
 | Metod | Yo'l | Ruxsat | Tavsif |
 | --- | --- | --- | --- |
-| GET | `/branches` | `branches.view` | Filiallar: nom, manzil, telefon, holat. Qo'shish/tahrirlash formasi |
+| GET | `/branches` | `branches.view` | Filiallar: nom, manzil, telefon, holat. Har bir filialning xonalari (oyna) |
+| `/courses` | `courses.view` | Kurslar: nom, narx, davomiyligi, holat |
+| `/groups` | `groups.view` | Guruhlar: filtrlar (filial, kurs, o'qituvchi, holat), forma — kurs narxi taklif qilinadi, hafta kunlari tugmalari |
+| `/schedule` | `groups.view` | Haftalik dars jadvali: har bir kun ustuni, filial/o'qituvchi/xona filtri |
 | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
 | GET | `/users/:id` | `users.view` | Bitta foydalanuvchi |
 | POST | `/users` | `users.create` | `{ first_name, last_name, phone_number, password, role_ids, avatar_id? }` |
@@ -575,7 +623,37 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | PATCH | `/branches/:id` | `branches.update` | Xuddi shu maydonlar, qisman |
 | DELETE | `/branches/:id` | `branches.delete` | Oxirgi va band filial — `409` |
 
-### 7.9. Xato kodlari
+### 7.9. Kurslar va xonalar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/courses` | (login yetarli) | Kurslar, faollari birinchi |
+| GET | `/courses/:id` | `courses.view` | Bitta kurs |
+| POST | `/courses` | `courses.create` | `{ name, description?, price, duration_months?, is_active? }` |
+| PATCH | `/courses/:id` | `courses.update` | Qisman |
+| DELETE | `/courses/:id` | `courses.delete` | Guruhlari bor — `409` |
+| GET | `/rooms` | (login yetarli) | `branch_id` bo'yicha filter |
+| POST | `/rooms` | `branches.update` | `{ branch_id, name, capacity?, is_active? }` |
+| PATCH | `/rooms/:id` | `branches.update` | Filialdan tashqari maydonlar |
+| DELETE | `/rooms/:id` | `branches.update` | Guruhlari bor — `409` |
+| GET | `/users/options` | (login yetarli) | Faol foydalanuvchilar: `id`, ism — o'qituvchi tanlash uchun |
+
+### 7.10. Guruhlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/groups` | `groups.view` | `search`, `branch_id`, `course_id`, `teacher_id`, `status`, `limit`, `offset` |
+| GET | `/groups/schedule` | `groups.view` | Faol guruhlar (sahifalanmaydi), dars vaqti bo'yicha; `branch_id`, `teacher_id`, `room_id` |
+| GET | `/groups/:id` | `groups.view` | Bitta guruh |
+| POST | `/groups` | `groups.create` | `{ name, course_id, branch_id, teacher_id?, room_id?, price?, start_date, end_date?, lesson_days, lesson_start, lesson_end }`; band vaqt — `409` |
+| PATCH | `/groups/:id` | `groups.update` | Qisman, `status` ham |
+| DELETE | `/groups/:id` | `groups.delete` | O'quvchilari bor — `409` |
+
+Guruh javobida kurs, filial, xona (`{ id, name }`) va o'qituvchi
+(`{ id, first_name, last_name }`) ichma-ich keladi. Sana — `YYYY-MM-DD`,
+vaqt — `HH:MM`.
+
+### 7.11. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |
@@ -584,7 +662,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | 402 | Obuna muddati tugagan — tarif tanlash kerak |
 | 403 | Ruxsat yetmaydi, 6-bo'limdagi qoidalar buzilgan, markaz faol emas |
 | 404 | Yozuv yo'q yoki boshqa markazga tegishli |
-| 409 | Telefon band, rol nomi band, tarif nomi band, rol foydalanuvchilarga biriktirilgan |
+| 409 | Telefon, rol/tarif/filial/kurs/xona nomi band; rol foydalanuvchilarga biriktirilgan; filial/kurs/xona/guruh ishlatilmoqda; xona yoki o'qituvchi shu vaqtda band |
 | 429 | SMS kod juda tez-tez so'ralgan; login'da 15 daqiqada 5 marta noto'g'ri parol |
 
 ## 8. Frontend

@@ -90,6 +90,18 @@ export class ListUsersDto extends PaginationDto {
   is_active?: boolean;
 }
 
+/** An entry of GET /users/options. */
+export class UserOptionDto {
+  @ApiProperty({ format: 'uuid' })
+  id: string;
+
+  @ApiProperty({ example: 'Ali' })
+  first_name: string;
+
+  @ApiProperty({ example: 'Valiyev' })
+  last_name: string;
+}
+
 /**
  * Setting a new password, not revealing the old one: passwords are stored as
  * bcrypt hashes and are never selected on read, so there is nothing to show.

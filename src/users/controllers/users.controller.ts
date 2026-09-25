@@ -18,6 +18,7 @@ import { RequirePermissions } from '../../access/decorators/require_permissions.
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
+  ApiArrayResponse,
   ApiAuthErrors,
   ApiDataResponse,
   ApiErrorResponses,
@@ -28,7 +29,13 @@ import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
 import { UsersService } from '../services/users.service';
 import { UserEntity } from '../entities/user.entity';
-import { CreateUserDto, ListUsersDto, UpdateUserDto, ResetPasswordDto } from '../dtos/user.dto';
+import {
+  CreateUserDto,
+  ListUsersDto,
+  ResetPasswordDto,
+  UpdateUserDto,
+  UserOptionDto,
+} from '../dtos/user.dto';
 
 /**
  * Accounts of the caller's own education. Every query is scoped by the
@@ -52,6 +59,19 @@ export class UsersController {
   @ApiPaginatedResponse(UserEntity)
   findAll(@Query() query: ListUsersDto, @CurrentAccess() access: ActorAccess) {
     return this.users_service.findAll(query, access);
+  }
+
+  // Declared before ':id' so that "options" is not parsed as an id.
+  @Get('options')
+  @ApiOperation({
+    summary: 'Faol foydalanuvchilar (tanlash uchun)',
+    description:
+      'Login yetarli: faqat id va ism — masalan, guruhga oqituvchi tanlash uchun. ' +
+      'Telefon va rollar qaytmaydi.',
+  })
+  @ApiArrayResponse(UserOptionDto)
+  async findOptions(@CurrentAccess() access: ActorAccess) {
+    return { success: true, data: await this.users_service.findOptions(access.education_id) };
   }
 
   @Get(':id')

@@ -4,12 +4,15 @@ import { AccessModule } from './access/access.module';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
 import { BranchesModule } from './branches/branches.module';
+import { CoursesModule } from './courses/courses.module';
 import { getDatabaseConfig } from './config/database.config';
 import { EducationsModule } from './educations/educations.module';
+import { GroupsModule } from './groups/groups.module';
 import { HealthModule } from './health/health.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { PlatformSettingsModule } from './platform_settings/platform_settings.module';
 import { RolesModule } from './roles/roles.module';
+import { RoomsModule } from './rooms/rooms.module';
 import { SmsModule } from './sms/sms.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { SuperAdminModule } from './super_admin/super_admin.module';
@@ -37,6 +40,9 @@ import { UsersModule } from './users/users.module';
     SmsModule,
     PlatformSettingsModule,
     BranchesModule,
+    CoursesModule,
+    RoomsModule,
+    GroupsModule,
   ],
 })
 export class AppModule {}

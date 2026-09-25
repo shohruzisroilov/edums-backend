@@ -47,6 +47,9 @@ async function bootstrap() {
     .addTag('SMS settings', 'Eskiz ulanishi (super admin)')
     .addTag('Platform settings', 'Sinov muddati va tolov korsatmasi (super admin)')
     .addTag('Branches', 'Markaz filiallari')
+    .addTag('Rooms', 'Filial xonalari')
+    .addTag('Courses', 'Kurslar')
+    .addTag('Groups', 'Guruhlar va dars jadvali')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

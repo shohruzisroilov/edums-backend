@@ -167,6 +167,36 @@ export class UsersService {
     await this.user_repository.softRemove(user);
   }
 
+  /**
+   * Active accounts of the education, names only — for pickers such as a
+   * group's teacher. No phone numbers: whoever picks a teacher needs no more.
+   */
+  findOptions(
+    education_id: string,
+  ): Promise<Pick<UserEntity, 'id' | 'first_name' | 'last_name'>[]> {
+    return this.user_repository.find({
+      select: { id: true, first_name: true, last_name: true },
+      where: { education_id, is_active: true },
+      order: { last_name: 'ASC', first_name: 'ASC' },
+      // `avatar` is eager; a picker has no use for it.
+      loadEagerRelations: false,
+    });
+  }
+
+  /** For modules that attach an account to something (a group's teacher). */
+  async findActiveMember(id: string, education_id: string): Promise<UserEntity> {
+    const user = await this.user_repository.findOne({
+      where: { id, education_id, is_active: true },
+      loadEagerRelations: false,
+    });
+
+    if (!user) {
+      throw new BadRequestException('Foydalanuvchi topilmadi yoki faol emas');
+    }
+
+    return user;
+  }
+
   /* ── Super admin (/educations/:id/owners) ──────────────────────────────── */
 
   async createOwner(
