@@ -1,16 +1,14 @@
 // Must stay first: populates process.env before any module reads it.
 import './load-env';
 
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { promises as fs } from 'fs';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 import { BEARER_AUTH_NAME } from './common/constants';
-import { AllExceptionsFilter } from './common/filters/all_exceptions.filter';
 import { getJwtSecret, getNodeEnv } from './config/env.config';
-import { UPLOAD_URL_PREFIX, getUploadRoot } from './uploads/config/upload.config';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
@@ -27,34 +25,7 @@ async function bootstrap() {
         : ['log', 'error', 'warn'],
   });
 
-  app.setGlobalPrefix('api');
-
-  // Uploaded files are served from outside the API prefix, so a stored path of
-  // /ab/cd/file.png is reachable at /uploads/ab/cd/file.png.
-  const upload_root = getUploadRoot();
-  await fs.mkdir(upload_root, { recursive: true });
-  // dotfiles: 'deny' keeps the .tmp staging directory unreachable.
-  app.useStaticAssets(upload_root, { prefix: UPLOAD_URL_PREFIX, dotfiles: 'deny' });
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
-
-  app.useGlobalFilters(new AllExceptionsFilter());
-
-  // `credentials: true` is invalid together with a wildcard origin — the
-  // browser rejects the response — so only enable it for explicit origins.
-  const corsOrigin = process.env.CORS_ORIGIN || '*';
-  const allowAnyOrigin = corsOrigin.trim() === '*';
-  app.enableCors({
-    origin: allowAnyOrigin ? true : corsOrigin.split(',').map((o) => o.trim()),
-    credentials: !allowAnyOrigin,
-  });
+  const upload_root = await configureApp(app);
 
   const config = new DocumentBuilder()
     .setTitle('EDUMS API')

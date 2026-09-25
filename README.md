@@ -34,6 +34,16 @@ Swagger: `http://localhost:4000/api-docs`. Super admin: `.env` dagi
 | `npm run migration:generate -- src/database/migrations/<Nom>` | Entity o'zgarganda migratsiya yaratish |
 | `npm run migration:run` · `migration:revert` | Migratsiyani qo'llash / bekor qilish |
 | `npm run seed` | Super adminni yaratish (qayta ishga tushirsa ham xavfsiz) |
+| `npm run test:e2e` | E2E testlar (`test/*.e2e-spec.ts`) — `.env.test` dagi `edums_test` bazasida |
+| `npm run migration:check` | Migratsiyalar entity'lardan orqada qolmaganini tekshiradi (CI uchun) |
+
+**Testlar** Node'ning o'z test runner'ida (`node:test`) yozilgan — qo'shimcha
+paket yo'q. Har bir test fayli `edums_test` bazasini o'chirib, **migratsiyalar
+bilan** qayta quradi (synchronize bilan emas), migratsiya entity'lardan orqada
+qolgan bo'lsa yiqiladi, super adminni yaratadi va ilovani tasodifiy portda
+ko'taradi. Nomida `test` bo'lmagan bazani o'chirishdan bosh tortadi. Yangi
+modul qo'shilganda uning qoidalari uchun `test/<modul>.e2e-spec.ts` yoziladi;
+tayyor yordamchilar — `test/utils/fixtures.ts`.
 
 Dev rejimda (`NODE_ENV` ≠ `production`) TypeORM sxemani o'zi sinxronlaydi;
 production'da faqat migratsiyalar.
