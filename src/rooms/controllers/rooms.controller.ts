@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -38,7 +39,10 @@ import { RoomsService } from '../services/rooms.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('rooms')
 export class RoomsController {
-  constructor(private readonly rooms_service: RoomsService) {}
+  constructor(
+    private readonly rooms_service: RoomsService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -57,7 +61,13 @@ export class RoomsController {
   @ApiDataResponse(RoomEntity, { status: 201 })
   @ApiErrorResponses([400, 'Filial topilmadi yoki nofaol'], [409, 'Bu nomdagi xona bor'])
   async create(@Body() dto: CreateRoomDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.rooms_service.create(dto, access.education_id) };
+    const room = await this.rooms_service.create(dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'room.create', entity_id: room.id, summary: room.name, details: dto },
+    );
+
+    return { success: true, data: room };
   }
 
   @Patch(':id')
@@ -70,7 +80,13 @@ export class RoomsController {
     @Body() dto: UpdateRoomDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return { success: true, data: await this.rooms_service.update(id, dto, access.education_id) };
+    const room = await this.rooms_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'room.update', entity_id: room.id, summary: room.name, details: dto },
+    );
+
+    return { success: true, data: room };
   }
 
   @Delete(':id')
@@ -79,7 +95,11 @@ export class RoomsController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Room not found'], [409, 'Xonada guruhlar bor'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.rooms_service.remove(id, access.education_id);
+    const room = await this.rooms_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'room.delete', entity_id: room.id, summary: room.name },
+    );
 
     return { success: true, message: 'Room deleted' };
   }

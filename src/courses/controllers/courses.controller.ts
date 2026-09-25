@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -36,7 +37,10 @@ import { CoursesService } from '../services/courses.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('courses')
 export class CoursesController {
-  constructor(private readonly courses_service: CoursesService) {}
+  constructor(
+    private readonly courses_service: CoursesService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -64,7 +68,13 @@ export class CoursesController {
   @ApiDataResponse(CourseEntity, { status: 201 })
   @ApiErrorResponses([400, 'Validatsiya xatosi'], [409, 'Bu nomdagi kurs mavjud'])
   async create(@Body() dto: CreateCourseDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.courses_service.create(dto, access.education_id) };
+    const course = await this.courses_service.create(dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'course.create', entity_id: course.id, summary: course.name, details: dto },
+    );
+
+    return { success: true, data: course };
   }
 
   @Patch(':id')
@@ -80,10 +90,13 @@ export class CoursesController {
     @Body() dto: UpdateCourseDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.courses_service.update(id, dto, access.education_id),
-    };
+    const course = await this.courses_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'course.update', entity_id: course.id, summary: course.name, details: dto },
+    );
+
+    return { success: true, data: course };
   }
 
   @Delete(':id')
@@ -92,7 +105,11 @@ export class CoursesController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Course not found'], [409, 'Kurs boyicha guruhlar bor'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.courses_service.remove(id, access.education_id);
+    const course = await this.courses_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'course.delete', entity_id: course.id, summary: course.name },
+    );
 
     return { success: true, message: 'Course deleted' };
   }

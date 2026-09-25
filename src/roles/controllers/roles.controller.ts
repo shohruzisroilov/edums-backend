@@ -19,6 +19,7 @@ import {
   RequirePermissions,
 } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -39,7 +40,10 @@ import { RolesService } from '../services/roles.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('roles')
 export class RolesController {
-  constructor(private readonly roles_service: RolesService) {}
+  constructor(
+    private readonly roles_service: RolesService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @RequireAnyPermission('roles.view', 'users.create', 'users.update')
@@ -74,7 +78,18 @@ export class RolesController {
   @ApiDataResponse(RoleResponseDto, { status: 201, description: 'Rol yaratildi' })
   @ApiErrorResponses([400, 'Validatsiya xatosi'], [409, 'Bu nomdagi rol mavjud'])
   async create(@Body() dto: CreateRoleDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.roles_service.create(dto, access) };
+    const role = await this.roles_service.create(dto, access);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'role.create',
+        entity_id: role.id,
+        summary: role.name,
+        details: { permissions: role.permissions },
+      },
+    );
+
+    return { success: true, data: role };
   }
 
   @Patch(':id')
@@ -96,7 +111,13 @@ export class RolesController {
     @Body() dto: UpdateRoleDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return { success: true, data: await this.roles_service.update(id, dto, access) };
+    const role = await this.roles_service.update(id, dto, access);
+    await this.audit_service.record(
+      { access },
+      { action: 'role.update', entity_id: role.id, summary: role.name, details: dto },
+    );
+
+    return { success: true, data: role };
   }
 
   @Delete(':id')
@@ -108,7 +129,11 @@ export class RolesController {
   @ApiDataResponse(MessageResponseDto, { description: 'Rol ochirildi' })
   @ApiErrorResponses([404, 'Role not found'], [409, 'Rol foydalanuvchilarga biriktirilgan'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.roles_service.remove(id, access);
+    const role = await this.roles_service.remove(id, access);
+    await this.audit_service.record(
+      { access },
+      { action: 'role.delete', entity_id: role.id, summary: role.name },
+    );
 
     return { success: true, message: 'Role deleted' };
   }

@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -43,7 +44,10 @@ import { GroupsService } from '../services/groups.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('groups')
 export class GroupsController {
-  constructor(private readonly groups_service: GroupsService) {}
+  constructor(
+    private readonly groups_service: GroupsService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @RequirePermissions('groups.view')
@@ -95,7 +99,13 @@ export class GroupsController {
     [409, 'Xona yoki oqituvchi band'],
   )
   async create(@Body() dto: CreateGroupDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.groups_service.create(dto, access.education_id) };
+    const group = await this.groups_service.create(dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'group.create', entity_id: group.id, summary: group.name, details: dto },
+    );
+
+    return { success: true, data: group };
   }
 
   @Patch(':id')
@@ -111,10 +121,13 @@ export class GroupsController {
     @Body() dto: UpdateGroupDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.groups_service.update(id, dto, access.education_id),
-    };
+    const group = await this.groups_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'group.update', entity_id: group.id, summary: group.name, details: dto },
+    );
+
+    return { success: true, data: group };
   }
 
   @Delete(':id')
@@ -126,7 +139,11 @@ export class GroupsController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Group not found'], [409, 'Guruhda oquvchilar bor'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.groups_service.remove(id, access.education_id);
+    const group = await this.groups_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'group.delete', entity_id: group.id, summary: group.name },
+    );
 
     return { success: true, message: 'Group deleted' };
   }

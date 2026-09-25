@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -27,6 +28,7 @@ import {
 import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
+import { personName } from '../../common/utils/names';
 import { EnrollmentResponseDto } from '../dtos/enrollment.dto';
 import {
   CreateStudentDto,
@@ -47,6 +49,7 @@ export class StudentsController {
   constructor(
     private readonly students_service: StudentsService,
     private readonly enrollments_service: EnrollmentsService,
+    private readonly audit_service: AuditService,
   ) {}
 
   @Get()
@@ -100,6 +103,10 @@ export class StudentsController {
   @ApiErrorResponses([400, 'Validatsiya xatosi, telefon yoq yoki filial yaroqsiz'])
   async create(@Body() dto: CreateStudentDto, @CurrentAccess() access: ActorAccess) {
     const student = await this.students_service.create(dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'student.create', entity_id: student.id, summary: personName(student) },
+    );
 
     return {
       success: true,
@@ -117,10 +124,18 @@ export class StudentsController {
     @Body() dto: UpdateStudentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.students_service.update(id, dto, access.education_id),
-    };
+    const student = await this.students_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'student.update',
+        entity_id: student.id,
+        summary: personName(student),
+        details: dto,
+      },
+    );
+
+    return { success: true, data: student };
   }
 
   @Delete(':id')
@@ -132,7 +147,11 @@ export class StudentsController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Student not found'], [409, 'Oquvchining tarixi bor'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.students_service.remove(id, access.education_id);
+    const student = await this.students_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'student.delete', entity_id: student.id, summary: personName(student) },
+    );
 
     return { success: true, message: 'Student deleted' };
   }

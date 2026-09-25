@@ -90,7 +90,7 @@ export class RolesService {
     return this.findOne(role.id, access);
   }
 
-  async remove(id: string, access: ActorAccess): Promise<void> {
+  async remove(id: string, access: ActorAccess): Promise<RoleEntity> {
     const role = await this.findEntity(id, access.education_id);
 
     this.assertEditable(role, access);
@@ -105,7 +105,11 @@ export class RolesService {
       );
     }
 
+    const { id: role_id } = role;
     await this.role_repository.remove(role);
+
+    // remove() clears the id on the entity it was given.
+    return { ...role, id: role_id };
   }
 
   /**

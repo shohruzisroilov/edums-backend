@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiAuthErrors,
@@ -27,7 +28,10 @@ import { AttendanceService } from '../services/attendance.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller()
 export class AttendanceController {
-  constructor(private readonly attendance_service: AttendanceService) {}
+  constructor(
+    private readonly attendance_service: AttendanceService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get('groups/:group_id/attendance')
   @RequirePermissions('attendance.view')
@@ -63,7 +67,20 @@ export class AttendanceController {
     @Body() dto: MarkAttendanceDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    const { saved } = await this.attendance_service.mark(group_id, dto, access);
+    const { saved, group, absent_student_ids } = await this.attendance_service.mark(
+      group_id,
+      dto,
+      access,
+    );
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'attendance.mark',
+        entity_id: group.id,
+        summary: group.name,
+        details: { date: dto.date, marked: saved, absent: absent_student_ids.length },
+      },
+    );
 
     return { success: true, message: `${saved} ta belgi saqlandi` };
   }

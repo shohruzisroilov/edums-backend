@@ -154,7 +154,7 @@ export class UsersService {
     return this.findOne(id, access.education_id);
   }
 
-  async remove(id: string, access: ActorAccess): Promise<void> {
+  async remove(id: string, access: ActorAccess): Promise<UserEntity> {
     const user = await this.findManaged(id, access);
 
     if (user.id === access.user_id) {
@@ -165,6 +165,8 @@ export class UsersService {
     }
 
     await this.user_repository.softRemove(user);
+
+    return user;
   }
 
   /**

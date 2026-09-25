@@ -111,6 +111,7 @@ src/
   leads/                  # lidlar — potensial o'quvchilar voronkasi, o'quvchiga aylantirish
   payments/               # o'quvchi to'lovlari (kassa), balans va qarzdorlar
   attendance/             # davomat — oy jurnali va kunni belgilash
+  audit/                  # harakatlar tarixi (global: har bir modul yozadi)
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -414,6 +415,25 @@ Bir o'quvchining bir guruh darsidagi bir kuni: `present`, `absent`, `late`,
 - Kelajakdagi sanaga, guruh muddatidan tashqari sanaga yoki o'sha kuni
   guruhda bo'lmagan o'quvchiga belgi qo'yib bo'lmaydi (`400`).
 
+### 3.16. Harakatlar tarixi (audit log)
+
+Markazdagi har bir muhim amal `audit_logs` ga yoziladi: kim (foydalanuvchi
+yoki super admin), qachon, qaysi amal (`<obyekt>.<amal>`, masalan
+`payment.delete`), qaysi yozuv (`entity_id` va o'sha paytdagi nomi) va
+tafsilotlar (so'rov maydonlari, summa, soni). Qamrov: foydalanuvchilar,
+rollar, filiallar, xonalar, kurslar, guruhlar, o'quvchilar, guruhdagi
+davrlar, lidlar, to'lovlar, davomat, tarif so'rovlari va super admin
+qarorlari (tasdiqlash/rad etish — markazning o'z tarixiga).
+
+- Amal muvaffaqiyatli bo'lgandan **keyin** yoziladi. Yozuv yiqilsa, xato
+  logga chiqadi, amalning o'zi buzilmaydi.
+- **Parollar hech qachon yozilmaydi** — nomida `password` bo'lgan har qanday
+  maydon tashlab yuboriladi.
+- FK yo'q: yozuv o'zi tasvirlagan narsadan uzoq yashashi kerak (o'chirilgan
+  to'lov aynan so'raladigan narsa). Bajaruvchining ismi o'qishda
+  `users` dan olinadi (o'chirilganlari ham).
+- 1 yil saqlanadi, eskilari rejalashtiruvchi tomonidan o'chiriladi.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -500,6 +520,8 @@ student_payments   id, education_id, student_id → students (RESTRICT),
 attendance         id, education_id, group_id → groups (RESTRICT),
                    student_id → students (RESTRICT), date, status,
                    marked_by_id → users (SET NULL)   UQ (group_id, student_id, date)
+audit_logs         id, education_id NULL, actor_type, actor_id, action, entity_type,
+                   entity_id NULL, summary, details jsonb, created_at   (FK yo'q)
 leads              id, education_id → educations (CASCADE), branch_id, course_id,
                    student_id (hammasi SET NULL), first_name, last_name NULL,
                    phone_number, source, status, note
@@ -545,6 +567,7 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `payments.delete` | To'lovni o'chirish |
 | Davomat | `attendance.view` | Guruh jurnali, o'quvchi davomati |
 | | `attendance.mark` | Kunni belgilash |
+| Harakatlar tarixi | `audit.view` | Markaz audit logini ko'rish |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -690,6 +713,7 @@ Javob konvertlari:
 | `/students/:id` | `students.view` | O'quvchi: aloqa, ota-ona, guruhlar tarixi, guruhga qo'shish; balans va to'lovlar (`payments.view`), oy davomati (`attendance.view`) |
 | `/cashbox` | `payments.view` | Kassa: to'lovlar, filtrlar (usul, sana oralig'i), yig'indi, to'lov qabul qilish |
 | `/debtors` | `payments.view` | Qarzdorlar: hisoblangan/to'langan/qarz, jami qarz, bir bosishda to'lov |
+| `/audit` | `audit.view` | Harakatlar tarixi: tur, xodim va sana filtri, tafsilotlar |
 | `/leads` | `leads.view` | Voronka kartalari, filtrlar, jadvalda holatni o'zgartirish, o'quvchiga aylantirish |
 | `/schedule` | `groups.view` | Haftalik dars jadvali: har bir kun ustuni, filial/o'qituvchi/xona filtri |
 | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
@@ -805,7 +829,13 @@ vaqt — `HH:MM`.
 | PUT | `/groups/:id/attendance` | `attendance.mark` | `{ date, records: [{ student_id, status }] }` |
 | GET | `/students/:id/attendance` | `attendance.view` | `month`: belgilar va `summary` |
 
-### 7.15. Xato kodlari
+### 7.15. Harakatlar tarixi
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/audit-logs` | `audit.view` | `entity_type`, `action`, `entity_id`, `actor_id`, `from`, `to`, `limit`, `offset`; yangisi birinchi |
+
+### 7.16. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |

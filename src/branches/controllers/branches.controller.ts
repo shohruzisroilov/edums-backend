@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -36,7 +37,10 @@ import { BranchesService } from '../services/branches.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('branches')
 export class BranchesController {
-  constructor(private readonly branches_service: BranchesService) {}
+  constructor(
+    private readonly branches_service: BranchesService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -66,7 +70,13 @@ export class BranchesController {
   @ApiDataResponse(BranchEntity, { status: 201 })
   @ApiErrorResponses([400, 'Validatsiya xatosi'], [409, 'Bu nomdagi filial mavjud'])
   async create(@Body() dto: CreateBranchDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.branches_service.create(dto, access.education_id) };
+    const branch = await this.branches_service.create(dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'branch.create', entity_id: branch.id, summary: branch.name, details: dto },
+    );
+
+    return { success: true, data: branch };
   }
 
   @Patch(':id')
@@ -82,10 +92,13 @@ export class BranchesController {
     @Body() dto: UpdateBranchDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.branches_service.update(id, dto, access.education_id),
-    };
+    const branch = await this.branches_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'branch.update', entity_id: branch.id, summary: branch.name, details: dto },
+    );
+
+    return { success: true, data: branch };
   }
 
   @Delete(':id')
@@ -99,7 +112,11 @@ export class BranchesController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Branch not found'], [409, 'Oxirgi filial yoki filial band'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.branches_service.remove(id, access.education_id);
+    const branch = await this.branches_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      { action: 'branch.delete', entity_id: branch.id, summary: branch.name },
+    );
 
     return { success: true, message: 'Branch deleted' };
   }

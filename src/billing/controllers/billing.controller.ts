@@ -15,6 +15,7 @@ import { AllowWithoutSubscription } from '../../access/decorators/allow_without_
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiAuthErrors,
@@ -40,7 +41,10 @@ import { BillingService } from '../services/billing.service';
 @AllowWithoutSubscription()
 @Controller('billing')
 export class BillingController {
-  constructor(private readonly billing_service: BillingService) {}
+  constructor(
+    private readonly billing_service: BillingService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @ApiOperation({
@@ -63,7 +67,18 @@ export class BillingController {
   @ApiDataResponse(PaymentRequestEntity, { status: 201 })
   @ApiErrorResponses([400, 'Tarif sotilmaydi'])
   async createRequest(@Body() dto: CreatePaymentRequestDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.billing_service.createRequest(access, dto.tariff_id) };
+    const request = await this.billing_service.createRequest(access, dto.tariff_id);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'billing.request',
+        entity_id: request.id,
+        summary: request.tariff_name,
+        details: { price: request.price, duration_days: request.duration_days },
+      },
+    );
+
+    return { success: true, data: request };
   }
 
   @Delete('requests/:id')
@@ -74,6 +89,12 @@ export class BillingController {
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return { success: true, data: await this.billing_service.cancelRequest(access, id) };
+    const request = await this.billing_service.cancelRequest(access, id);
+    await this.audit_service.record(
+      { access },
+      { action: 'billing.cancel', entity_id: request.id, summary: request.tariff_name },
+    );
+
+    return { success: true, data: request };
   }
 }

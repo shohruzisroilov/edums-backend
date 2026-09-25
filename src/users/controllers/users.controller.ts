@@ -16,6 +16,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -27,6 +28,7 @@ import {
 import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
+import { personName } from '../../common/utils/names';
 import { UsersService } from '../services/users.service';
 import { UserEntity } from '../entities/user.entity';
 import {
@@ -48,7 +50,10 @@ import {
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('users')
 export class UsersController {
-  constructor(private readonly users_service: UsersService) {}
+  constructor(
+    private readonly users_service: UsersService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get()
   @RequirePermissions('users.view')
@@ -95,7 +100,18 @@ export class UsersController {
   @ApiDataResponse(UserEntity, { status: 201, description: 'Foydalanuvchi yaratildi' })
   @ApiErrorResponses([400, 'Validatsiya xatosi yoki rol topilmadi'], [409, 'Telefon band'])
   async create(@Body() dto: CreateUserDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.users_service.create(dto, access) };
+    const user = await this.users_service.create(dto, access);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'user.create',
+        entity_id: user.id,
+        summary: personName(user),
+        details: { phone_number: dto.phone_number, roles: user.roles.map((role) => role.name) },
+      },
+    );
+
+    return { success: true, data: user };
   }
 
   @Patch(':id')
@@ -117,7 +133,13 @@ export class UsersController {
     @Body() dto: UpdateUserDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return { success: true, data: await this.users_service.update(id, dto, access) };
+    const user = await this.users_service.update(id, dto, access);
+    await this.audit_service.record(
+      { access },
+      { action: 'user.update', entity_id: user.id, summary: personName(user), details: dto },
+    );
+
+    return { success: true, data: user };
   }
 
   @Patch(':id/password')
@@ -133,10 +155,13 @@ export class UsersController {
     @Body() dto: ResetPasswordDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.users_service.resetPassword(id, dto.password, access),
-    };
+    const user = await this.users_service.resetPassword(id, dto.password, access);
+    await this.audit_service.record(
+      { access },
+      { action: 'user.password_reset', entity_id: user.id, summary: personName(user) },
+    );
+
+    return { success: true, data: user };
   }
 
   @Delete(':id')
@@ -145,7 +170,11 @@ export class UsersController {
   @ApiDataResponse(MessageResponseDto, { description: 'Foydalanuvchi ochirildi' })
   @ApiErrorResponses([404, 'User not found'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.users_service.remove(id, access);
+    const user = await this.users_service.remove(id, access);
+    await this.audit_service.record(
+      { access },
+      { action: 'user.delete', entity_id: user.id, summary: personName(user) },
+    );
 
     return { success: true, message: 'User deleted' };
   }

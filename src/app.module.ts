@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AccessModule } from './access/access.module';
 import { AttendanceModule } from './attendance/attendance.module';
+import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
 import { BranchesModule } from './branches/branches.module';
@@ -30,6 +31,7 @@ import { UsersModule } from './users/users.module';
     // module-import time, so process.env is guaranteed to be populated.
     TypeOrmModule.forRootAsync({ useFactory: getDatabaseConfig }),
     AccessModule,
+    AuditModule,
     HealthModule,
     AuthModule,
     SuperAdminModule,

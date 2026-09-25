@@ -107,7 +107,7 @@ export class AttendanceService {
     group_id: string,
     dto: MarkAttendanceDto,
     access: ActorAccess,
-  ): Promise<{ saved: number; absent_student_ids: string[] }> {
+  ): Promise<{ saved: number; group: GroupEntity; absent_student_ids: string[] }> {
     const group = await this.groups_service.findEntity(group_id, access.education_id);
 
     if (dto.date > businessDate()) {
@@ -150,6 +150,7 @@ export class AttendanceService {
 
     return {
       saved: dto.records.length,
+      group,
       absent_student_ids: dto.records
         .filter((record) => record.status === AttendanceStatus.ABSENT)
         .map((record) => record.student_id),

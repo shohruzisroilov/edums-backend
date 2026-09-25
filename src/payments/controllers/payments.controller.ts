@@ -15,6 +15,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
 import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiAuthErrors,
@@ -25,6 +26,7 @@ import {
 import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
+import { personName } from '../../common/utils/names';
 import { StudentsService } from '../../students/services/students.service';
 import {
   CreateStudentPaymentDto,
@@ -48,6 +50,7 @@ export class PaymentsController {
     private readonly payments_service: PaymentsService,
     private readonly balances_service: BalancesService,
     private readonly students_service: StudentsService,
+    private readonly audit_service: AuditService,
   ) {}
 
   @Get('payments')
@@ -74,7 +77,23 @@ export class PaymentsController {
   @ApiDataResponse(StudentPaymentResponseDto, { status: 201 })
   @ApiErrorResponses([400, 'Validatsiya xatosi yoki oquvchi bu guruhda oqimagan'])
   async create(@Body() dto: CreateStudentPaymentDto, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.payments_service.create(dto, access) };
+    const payment = await this.payments_service.create(dto, access);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'payment.create',
+        entity_id: payment.id,
+        summary: personName(payment.student),
+        details: {
+          amount: payment.amount,
+          method: payment.method,
+          group: payment.group.name,
+          paid_at: payment.paid_at,
+        },
+      },
+    );
+
+    return { success: true, data: payment };
   }
 
   @Delete('payments/:id')
@@ -83,7 +102,16 @@ export class PaymentsController {
   @ApiDataResponse(MessageResponseDto)
   @ApiErrorResponses([404, 'Payment not found'])
   async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.payments_service.remove(id, access.education_id);
+    const payment = await this.payments_service.remove(id, access.education_id);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'payment.delete',
+        entity_id: payment.id,
+        summary: personName(payment.student),
+        details: { amount: payment.amount, group: payment.group.name, paid_at: payment.paid_at },
+      },
+    );
 
     return { success: true, message: 'Payment deleted' };
   }

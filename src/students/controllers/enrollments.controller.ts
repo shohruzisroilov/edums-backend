@@ -18,6 +18,7 @@ import {
   RequirePermissions,
 } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
+import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
   ApiArrayResponse,
@@ -27,6 +28,7 @@ import {
 } from '../../common/decorators/api_response.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
+import { personName } from '../../common/utils/names';
 import {
   EnrollStudentDto,
   EnrollmentResponseDto,
@@ -46,7 +48,10 @@ import { EnrollmentsService } from '../services/enrollments.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller()
 export class EnrollmentsController {
-  constructor(private readonly enrollments_service: EnrollmentsService) {}
+  constructor(
+    private readonly enrollments_service: EnrollmentsService,
+    private readonly audit_service: AuditService,
+  ) {}
 
   @Get('groups/:group_id/students')
   @RequireAnyPermission('groups.view', 'students.view')
@@ -91,10 +96,18 @@ export class EnrollmentsController {
     @Body() dto: EnrollStudentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.enrollments_service.enroll(group_id, dto, access.education_id),
-    };
+    const enrollment = await this.enrollments_service.enroll(group_id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'enrollment.create',
+        entity_id: enrollment.id,
+        summary: `${personName(enrollment.student)} → ${enrollment.group.name}`,
+        details: { joined_at: enrollment.joined_at, monthly_price: enrollment.monthly_price },
+      },
+    );
+
+    return { success: true, data: enrollment };
   }
 
   @Patch('enrollments/:id')
@@ -112,9 +125,17 @@ export class EnrollmentsController {
     @Body() dto: UpdateEnrollmentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    return {
-      success: true,
-      data: await this.enrollments_service.update(id, dto, access.education_id),
-    };
+    const enrollment = await this.enrollments_service.update(id, dto, access.education_id);
+    await this.audit_service.record(
+      { access },
+      {
+        action: 'enrollment.update',
+        entity_id: enrollment.id,
+        summary: `${personName(enrollment.student)} → ${enrollment.group.name}`,
+        details: dto,
+      },
+    );
+
+    return { success: true, data: enrollment };
   }
 }
