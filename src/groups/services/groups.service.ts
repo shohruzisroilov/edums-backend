@@ -322,7 +322,9 @@ function toResponse(group: GroupEntity, students_count: number): GroupResponseDt
           last_name: group.teacher.last_name,
         }
       : null,
-    room: group.room ? { id: group.room.id, name: group.room.name } : null,
+    room: group.room
+      ? { id: group.room.id, name: group.room.name, capacity: group.room.capacity }
+      : null,
     price: group.price,
     start_date: group.start_date,
     end_date: group.end_date,

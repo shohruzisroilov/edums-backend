@@ -89,6 +89,7 @@ describe('Courses, rooms and groups', () => {
     assert.deepEqual(group.lesson_days, [1, 3, 5]);
     assert.equal(group.lesson_start, '14:00');
     assert.equal(group.room.name, '101');
+    assert.equal(group.room.capacity, 12);
     assert.equal(group.teacher.id, owner.id);
   });
 

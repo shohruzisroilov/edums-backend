@@ -969,7 +969,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 
 | Metod | Yo'l | Ruxsat | Tavsif |
 | --- | --- | --- | --- |
-| GET | `/groups` | `groups.view` | `search`, `branch_id`, `course_id`, `teacher_id`, `status`, `limit`, `offset` |
+| GET | `/groups` | `groups.view` | `search`, `branch_id`, `course_id`, `teacher_id`, `status`, `limit`, `offset`. Javobda `students_count` va `room: { id, name, capacity }` — guruh to'lganini ko'rsatish uchun |
 | GET | `/groups/schedule` | `groups.view` | Faol guruhlar (sahifalanmaydi), dars vaqti bo'yicha; `branch_id`, `teacher_id`, `room_id` |
 | GET | `/groups/:id` | `groups.view` | Bitta guruh |
 | POST | `/groups` | `groups.create` | `{ name, course_id, branch_id, teacher_id?, room_id?, price?, start_date, end_date?, lesson_days, lesson_start, lesson_end }`; band vaqt — `409` |

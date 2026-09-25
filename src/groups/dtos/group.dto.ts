@@ -149,6 +149,15 @@ class GroupRefDto {
   name: string;
 }
 
+class GroupRoomDto extends GroupRefDto {
+  @ApiProperty({
+    example: 14,
+    nullable: true,
+    description: 'Xona sigimi — guruh tolganini korsatish uchun',
+  })
+  capacity: number | null;
+}
+
 class GroupTeacherDto {
   @ApiProperty({ format: 'uuid' })
   id: string;
@@ -176,8 +185,8 @@ export class GroupResponseDto {
   @ApiProperty({ type: GroupTeacherDto, nullable: true })
   teacher: GroupTeacherDto | null;
 
-  @ApiProperty({ type: GroupRefDto, nullable: true })
-  room: GroupRefDto | null;
+  @ApiProperty({ type: GroupRoomDto, nullable: true })
+  room: GroupRoomDto | null;
 
   @ApiProperty({ example: 400000 })
   price: number;
