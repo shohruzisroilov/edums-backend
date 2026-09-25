@@ -23,6 +23,7 @@ export const PERMISSION_CATALOG = {
   attendance: ['attendance.view', 'attendance.mark'],
   audit: ['audit.view'],
   settings: ['settings.manage'],
+  reports: ['reports.view'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

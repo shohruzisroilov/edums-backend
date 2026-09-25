@@ -7,6 +7,7 @@ import {
   monthEnd,
   monthStart,
   nextMonth,
+  previousMonth,
 } from '../src/common/utils/dates';
 import {
   Actor,
@@ -17,12 +18,6 @@ import {
   loginSuperAdmin,
 } from './utils/fixtures';
 import { TestApp, createTestApp } from './utils/test-app';
-
-function previousMonth(month: string): string {
-  const [year, index] = month.split('-').map(Number);
-
-  return index === 1 ? `${year - 1}-12` : `${year}-${String(index - 1).padStart(2, '0')}`;
-}
 
 describe('Payments, balances and attendance', () => {
   let app: TestApp;

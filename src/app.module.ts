@@ -17,6 +17,7 @@ import { PaymentsModule } from './payments/payments.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { PlatformSettingsModule } from './platform_settings/platform_settings.module';
 import { RolesModule } from './roles/roles.module';
+import { ReportsModule } from './reports/reports.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { SmsModule } from './sms/sms.module';
@@ -57,6 +58,7 @@ import { UsersModule } from './users/users.module';
     AttendanceModule,
     EducationSettingsModule,
     SchedulerModule,
+    ReportsModule,
   ],
 })
 export class AppModule {}

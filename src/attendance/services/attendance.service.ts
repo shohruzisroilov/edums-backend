@@ -2,7 +2,13 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, Repository } from 'typeorm';
 import { ActorAccess } from '../../common/types/auth.types';
-import { businessDate, businessMonth, monthEnd, monthStart } from '../../common/utils/dates';
+import {
+  businessDate,
+  businessMonth,
+  isoWeekday,
+  monthEnd,
+  monthStart,
+} from '../../common/utils/dates';
 import { GroupEntity } from '../../groups/entities/group.entity';
 import { GroupsService } from '../../groups/services/groups.service';
 import { EnrollmentEntity } from '../../students/entities/enrollment.entity';
@@ -14,14 +20,6 @@ import {
   StudentAttendanceDto,
 } from '../dtos/attendance.dto';
 import { AttendanceEntity, AttendanceStatus } from '../entities/attendance.entity';
-
-/** ISO weekday (1 = Monday … 7 = Sunday) of a YYYY-MM-DD date. */
-function isoWeekday(date: string): number {
-  const [year, month, day] = date.split('-').map(Number);
-  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-
-  return weekday === 0 ? 7 : weekday;
-}
 
 /** The group's lesson days within the month, inside its start and end dates. */
 export function lessonDates(group: GroupEntity, month: string): string[] {

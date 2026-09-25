@@ -115,6 +115,7 @@ src/
   education_settings/     # markazning o'z sozlamalari (ota-onalarga SMS)
   notifications/          # avtomatik SMS: obuna/qarz eslatmasi, kelmaganlik
   scheduler/              # fon vazifalari: eslatmalar va tozalash (har 15 daqiqa)
+  reports/                # markaz dashboardi va super admin ko'rsatkichlari
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -464,6 +465,19 @@ ishlaydi (kutubxonasiz) va har bir vazifa o'z vaqti kelganini o'zi tekshiradi:
 - `NODE_ENV=test` da taymer ishga tushmaydi; testlar `tick(now)` ni
   kerakli "hozir" bilan chaqiradi.
 
+### 3.18. Dashboard va hisobotlar
+
+- **Markaz** (`GET /dashboard`, `reports.view`): faol o'quvchilar va shu oy
+  qo'shilgan/chiqqanlar, faol guruhlar, lidlar voronkasi va shu oy yangi
+  lidlar, tushum (shu oy, o'tgan oy, oxirgi 6 oy), jami qarz (faqat qarzdorlar
+  yig'indisi — birovning ortiqcha to'lovi boshqasining qarzini yopmaydi),
+  30 kunlik davomat foizi (`(keldi + kechikdi) / belgilar`) va bugungi darslar.
+- **Super admin** (`GET /platform-stats`): holati bo'yicha markazlar,
+  sinovdagi/pulli/tugagan obunalar, MRR bahosi (hozir ishlayotgan pulli
+  davrlar: narx / kunlar × 30), tasdiqlangan to'lovlar va yangi markazlar
+  (6 oy), kutilayotgan so'rovlar.
+- Hammasi so'rov paytida SQL bilan sanaladi — alohida jadval yo'q.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -604,6 +618,7 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `attendance.mark` | Kunni belgilash |
 | Harakatlar tarixi | `audit.view` | Markaz audit logini ko'rish |
 | Markaz sozlamalari | `settings.manage` | Ota-onalarga SMS: kelmaganlik va qarz eslatmasi |
+| Hisobotlar | `reports.view` | Bosh sahifa (dashboard): tushum, qarz, davomat, voronka |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -882,7 +897,14 @@ SMS sozlamalari (`/sms-settings`, super admin) endi `notifications_enabled`,
 `subscription_template`, `debt_template`, `absence_template` ni ham qaytaradi
 va qabul qiladi.
 
-### 7.17. Xato kodlari
+### 7.17. Hisobotlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/dashboard` | `reports.view` | Markaz ko'rsatkichlari — 3.18 |
+| GET | `/platform-stats` | Super admin | Platforma ko'rsatkichlari — 3.18 |
+
+### 7.18. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |
@@ -898,6 +920,8 @@ va qabul qiladi.
 
 | Sahifa | Kim ko'radi | Tarkibi |
 | --- | --- | --- |
+| `/dashboard` | `reports.view` | Bosh sahifa: ko'rsatkichlar, oylik tushum grafigi, bugungi darslar, lidlar voronkasi |
+| `/overview` | Super admin | Umumiy ko'rinish: markazlar, obunalar, MRR, to'lovlar va yangi markazlar grafiklari |
 | `/` | Hamma | Landing page: imkoniyatlar, qanday boshlanadi, tariflar (bazadan), "Bepul boshlash" |
 | `/register` | Hamma | Ro'yxatdan o'tish: ma'lumotlar → SMS kod → darhol kabinetga |
 | `/login` | Hamma | Bitta forma: avval foydalanuvchi, keyin super admin sifatida kirishga urinadi |
