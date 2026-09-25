@@ -7,6 +7,7 @@ import { getDatabaseConfig } from './config/database.config';
 import { EducationsModule } from './educations/educations.module';
 import { HealthModule } from './health/health.module';
 import { PermissionsModule } from './permissions/permissions.module';
+import { PlatformSettingsModule } from './platform_settings/platform_settings.module';
 import { RolesModule } from './roles/roles.module';
 import { SmsModule } from './sms/sms.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
@@ -33,6 +34,7 @@ import { UsersModule } from './users/users.module';
     SubscriptionsModule,
     BillingModule,
     SmsModule,
+    PlatformSettingsModule,
   ],
 })
 export class AppModule {}

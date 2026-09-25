@@ -44,6 +44,8 @@ async function bootstrap() {
     .addTag('Tariffs', 'Pulli tariflar — ochiq royxat va super admin boshqaruvi')
     .addTag('Billing', 'Markaz obunasi va tarif tanlash (tolov sorovlari)')
     .addTag('Payment requests (Super Admin)', 'Tolovlarni tasdiqlash yoki rad etish')
+    .addTag('SMS settings', 'Eskiz ulanishi (super admin)')
+    .addTag('Platform settings', 'Sinov muddati va tolov korsatmasi (super admin)')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

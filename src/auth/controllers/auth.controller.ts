@@ -86,7 +86,8 @@ export class AuthController {
     summary: 'Royxatdan otish (landing page)',
     description:
       'Yangi oquv markaz, uning Owner roli va birinchi foydalanuvchisi yaratiladi hamda ' +
-      'bepul sinov muddati (TRIAL_DAYS, standart 7 kun) boshlanadi. Javob — login bilan bir xil.',
+      'bepul sinov muddati (platforma sozlamalari, standart 7 kun) boshlanadi. ' +
+      'Javob — login bilan bir xil.',
   })
   @ApiResponse({ status: 201, type: LoginResponseDto })
   @ApiErrorResponses([400, 'Kod notogri yoki eskirgan'], [409, 'Raqam band'])

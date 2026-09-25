@@ -70,12 +70,10 @@ ishlatiladi:
 | `DB_SSL`, `DB_SSL_REJECT_UNAUTHORIZED` | `false`, `true` | Boshqariladigan bazalar (Neon, Supabase, RDS) uchun `DB_SSL=true`, kerak bo'lsa `DB_SSL_REJECT_UNAUTHORIZED=false` |
 | `JWT_EXPIRE` | `7d` | Token amal qilish muddati |
 | `UPLOAD_DIR`, `MAX_UPLOAD_SIZE_MB` | `uploads`, `10` | Yuklangan fayllar papkasi va hajm chegarasi |
-| `TRIAL_DAYS` | `7` | Yangi markazning bepul sinov muddati (kun) |
-| `PAYMENT_INSTRUCTIONS` | bo'sh | Tarif tanlash sahifasida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
 | `SETTINGS_SECRET` | `JWT_SECRET` | Bazadagi Eskiz parolini shifrlash kaliti. Bu kalit (yoki berilmagan bo'lsa `JWT_SECRET`) o'zgartirilsa, Eskiz parolini panelda qayta kiritish kerak |
 
-SMS (Eskiz) sozlamalari `.env` da yo'q — ular super admin panelida
-boshqariladi (pastda).
+SMS (Eskiz) sozlamalari, sinov muddati va to'lov ko'rsatmasi `.env` da yo'q —
+ular super admin panelida boshqariladi (pastda).
 
 ---
 
@@ -117,6 +115,15 @@ bazadan oladi (`AccessService`) → obuna tugagan bo'lsa `402` (faqat
 `@AllowWithoutSubscription()` belgilangan endpointlar ochiq) → endpointdagi
 `@RequirePermissions('users.create')` bilan solishtiradi → natija handlerga
 `@CurrentAccess()` orqali beriladi.
+
+**Platforma sozlamalari** super admin panelida — `/platform-settings`
+sahifasida boshqariladi va `platform_settings` jadvalida (bitta qator)
+saqlanadi:
+
+| Maydon | Standart | Ma'nosi |
+| --- | --- | --- |
+| `trial_days` | `7` | Yangi markazning bepul sinov muddati (1–365 kun). Faqat bundan keyin ochiladigan markazlarga ta'sir qiladi. Landing va ro'yxatdan o'tish sahifalari shu sonni `GET /platform-settings/public` dan oladi |
+| `payment_instructions` | bo'sh | Tarif tanlash sahifasida kutilayotgan so'rov yonida ko'rsatiladigan to'lov ko'rsatmasi (karta raqami va h.k.) |
 
 **SMS (Eskiz) sozlamalari** super admin panelida — `/sms-settings` sahifasida
 boshqariladi va `sms_settings` jadvalida (bitta qator) saqlanadi. Birinchi
@@ -233,11 +240,12 @@ o'zgarish **darhol** kuchga kiradi — qayta login shart emas.
 2. Telefonga 6 xonali SMS kod yuboriladi (5 daqiqa amal qiladi; qayta
    yuborish — 60 soniyadan keyin, soatiga 5 martagacha; kodga 5 ta urinish).
 3. Kod to'g'ri bo'lsa, bitta tranzaksiyada: markaz, uning Owner roli, owner
-   foydalanuvchi va **7 kunlik bepul sinov** ochiladi, odam darhol tizimga kiradi.
+   foydalanuvchi va **bepul sinov** (standart 7 kun, platforma sozlamalarida)
+   ochiladi, odam darhol tizimga kiradi.
 4. Bitta telefon raqamga bitta sinov: raqam login bo'ladi, loginlar esa butun
    tizim bo'yicha unikal (o'chirilganlar bilan birga).
 
-Super admin yaratgan markaz ham xuddi shu 7 kunlik sinov bilan boshlanadi.
+Super admin yaratgan markaz ham xuddi shu sinov bilan boshlanadi.
 
 **Parolni unutdim.** Markaz foydalanuvchisi login telefoniga SMS kod oladi
 (`POST /auth/password/send-code`), kod va yangi parolni yuboradi
@@ -276,7 +284,7 @@ Ma'lumotlar o'chirilmaydi: to'lov tasdiqlangach hammasi joyida.
 1. Owner (yoki `billing.manage` ruxsati bor odam) tarifni tanlaydi — **to'lov
    so'rovi** yaratiladi. Markazda bir vaqtda bitta kutilayotgan so'rov bo'ladi:
    yangisi eskisini bekor qiladi.
-2. Sahifada to'lov ko'rsatmasi chiqadi (`PAYMENT_INSTRUCTIONS`), odam pulni
+2. Sahifada to'lov ko'rsatmasi chiqadi (platforma sozlamalari), odam pulni
    o'tkazadi.
 3. Super admin "To'lovlar" sahifasida so'rovni **tasdiqlaydi** — pulli davr
    ochiladi — yoki sabab bilan **rad etadi**.
@@ -345,6 +353,7 @@ sms_codes          id, phone_number, purpose (register|password_reset),
                    consumed_at
 sms_settings       id (=1), driver (eskiz|console), eskiz_email,
                    eskiz_password_encrypted, eskiz_from, template
+platform_settings  id (=1), trial_days, payment_instructions
 login_attempts     id, scope (user|super_admin), phone_number, created_at
                    -- faqat muvaffaqiyatsiz urinishlar
 ```
@@ -447,13 +456,15 @@ Javob konvertlari:
 | GET | `/sms-settings` | SMS (Eskiz) sozlamalari — parolsiz, `has_eskiz_password` bilan |
 | PATCH | `/sms-settings` | Saqlash; bo'sh `eskiz_password` — eski parol qoladi |
 | POST | `/sms-settings/test` | Sinov SMS (`phone_number`) |
+| GET | `/platform-settings` | Sinov muddati va to'lov ko'rsatmasi |
+| PATCH | `/platform-settings` | Saqlash (`trial_days`, `payment_instructions`) |
 
 ### 7.2. Autentifikatsiya (foydalanuvchi)
 
 | Metod | Yo'l | Tavsif |
 | --- | --- | --- |
 | POST | `/auth/register/send-code` | Ro'yxatdan o'tish: telefonga SMS kod |
-| POST | `/auth/register` | Markaz + owner + 7 kunlik sinov; javob login bilan bir xil |
+| POST | `/auth/register` | Markaz + owner + bepul sinov; javob login bilan bir xil |
 | POST | `/auth/password/send-code` | Parolni unutdim: login telefoniga SMS kod |
 | POST | `/auth/password/reset` | Kod + yangi parol; javob login bilan bir xil |
 | POST | `/auth/login` | Login → `token` + profil |
@@ -509,6 +520,7 @@ Javob konvertlari:
 | Metod | Yo'l | Ruxsat | Tavsif |
 | --- | --- | --- | --- |
 | GET | `/tariffs/public` | (login shart emas) | Sotuvdagi tariflar — landing page uchun |
+| GET | `/platform-settings/public` | (login shart emas) | `{ trial_days }` — landing va ro'yxatdan o'tish matnlari uchun |
 | GET | `/billing` | `billing.manage` | Obuna holati, tariflar, so'rovlar, tarix, to'lov ko'rsatmasi |
 | POST | `/billing/requests` | `billing.manage` | Tarif tanlash (`tariff_id`) |
 | DELETE | `/billing/requests/:id` | `billing.manage` | Kutilayotgan so'rovni bekor qilish |
@@ -549,6 +561,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | `/tariffs` | Super admin | Tariflarni boshqarish |
 | `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |
 | `/sms-settings` | Super admin | Eskiz ulanishi: rejim, email/parol, "from", shablon, sinov SMS |
+| `/platform-settings` | Super admin | Bepul sinov muddati va to'lov ko'rsatmasi |
 | `/educations` | Super admin | Markazlar ro'yxati, yaratish/tahrirlash |
 | `/educations/:id` | Super admin | Markaz ma'lumoti, ownerlar, owner qo'shish, parol tiklash |
 | `/users` | `users.view` | Jadval: ism, telefon, rollar, holat. Filtr: rol, holat. Qo'shish/tahrirlash formasi — rollarni ko'p tanlash |

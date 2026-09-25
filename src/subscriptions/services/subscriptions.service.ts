@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, In, MoreThan, Repository } from 'typeorm';
-import { getTrialDays } from '../../config/env.config';
+import { PlatformSettingsService } from '../../platform_settings/services/platform_settings.service';
 import { SubscriptionEntity, SubscriptionKind } from '../entities/subscription.entity';
 import { SubscriptionStatusDto } from '../dtos/subscription.dto';
 
@@ -21,14 +21,17 @@ export class SubscriptionsService {
   constructor(
     @InjectRepository(SubscriptionEntity)
     private readonly subscription_repository: Repository<SubscriptionEntity>,
+    private readonly platform_settings_service: PlatformSettingsService,
   ) {}
 
   /**
-   * Opens the free trial. Takes the caller's EntityManager so it lands in the
-   * same transaction as the education it belongs to.
+   * Opens the free trial, as long as the super admin has set it at this
+   * moment. Takes the caller's EntityManager so it lands in the same
+   * transaction as the education it belongs to.
    */
-  startTrial(manager: EntityManager, education_id: string): Promise<SubscriptionEntity> {
+  async startTrial(manager: EntityManager, education_id: string): Promise<SubscriptionEntity> {
     const repository = manager.getRepository(SubscriptionEntity);
+    const { trial_days } = await this.platform_settings_service.get();
     const starts_at = new Date();
 
     return repository.save(
@@ -40,7 +43,7 @@ export class SubscriptionsService {
         price: 0,
         max_users: null,
         starts_at,
-        ends_at: new Date(starts_at.getTime() + getTrialDays() * DAY_MS),
+        ends_at: new Date(starts_at.getTime() + trial_days * DAY_MS),
       }),
     );
   }

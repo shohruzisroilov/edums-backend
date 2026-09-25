@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
-import { getPaymentInstructions } from '../../config/env.config';
+import { PlatformSettingsService } from '../../platform_settings/services/platform_settings.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
 import { TariffsService } from '../../tariffs/services/tariffs.service';
 import { PaymentRequestEntity, PaymentRequestStatus } from '../entities/payment_request.entity';
@@ -16,12 +16,13 @@ export class BillingService {
     private readonly request_repository: Repository<PaymentRequestEntity>,
     private readonly tariffs_service: TariffsService,
     private readonly subscriptions_service: SubscriptionsService,
+    private readonly platform_settings_service: PlatformSettingsService,
   ) {}
 
   /* ── The education's side (/billing) ───────────────────────────────────── */
 
   async getOverview(access: ActorAccess): Promise<BillingOverviewDto> {
-    const [subscription, tariffs, requests, history] = await Promise.all([
+    const [subscription, tariffs, requests, history, settings] = await Promise.all([
       this.subscriptions_service.getStatus(access.education_id),
       this.tariffs_service.findActive(),
       this.request_repository.find({
@@ -30,6 +31,7 @@ export class BillingService {
         take: 20,
       }),
       this.subscriptions_service.findHistory(access.education_id),
+      this.platform_settings_service.get(),
     ]);
 
     return {
@@ -37,7 +39,7 @@ export class BillingService {
       tariffs,
       requests,
       history,
-      payment_instructions: getPaymentInstructions(),
+      payment_instructions: settings.payment_instructions,
     };
   }
 
