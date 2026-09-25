@@ -50,6 +50,9 @@ async function bootstrap() {
     .addTag('Rooms', 'Filial xonalari')
     .addTag('Courses', 'Kurslar')
     .addTag('Groups', 'Guruhlar va dars jadvali')
+    .addTag('Students', 'Oquvchilar')
+    .addTag('Enrollments', 'Oquvchilarning guruhlardagi davrlari')
+    .addTag('Leads', 'Lidlar — potensial oquvchilar voronkasi')
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

@@ -56,7 +56,7 @@ export class GroupsService {
       .skip(query.offset)
       .getManyAndCount();
 
-    return paginated(groups.map(toResponse), count, query);
+    return paginated(await this.withCounts(groups), count, query);
   }
 
   /** The week: every active group, earliest lesson first. */
@@ -76,11 +76,13 @@ export class GroupsService {
       .addOrderBy('grp.name', 'ASC')
       .getMany();
 
-    return groups.map(toResponse);
+    return this.withCounts(groups);
   }
 
   async findOne(id: string, education_id: string): Promise<GroupResponseDto> {
-    return toResponse(await this.findEntity(id, education_id));
+    const [group] = await this.withCounts([await this.findEntity(id, education_id)]);
+
+    return group;
   }
 
   /** Another education's group is a 404: confirming it exists would leak it. */
@@ -205,6 +207,29 @@ export class GroupsService {
     return group;
   }
 
+  /** Responses with the number of students in each group now, in one query. */
+  private async withCounts(groups: GroupEntity[]): Promise<GroupResponseDto[]> {
+    const counts = new Map<string, number>();
+
+    if (groups.length) {
+      // Raw table: the enrolments belong to the students module, which
+      // depends on this one and not the other way round.
+      const rows: Array<{ group_id: string; count: string }> = await this.group_repository.manager
+        .createQueryBuilder()
+        .select('gs.group_id', 'group_id')
+        .addSelect('COUNT(*)', 'count')
+        .from('group_students', 'gs')
+        .where('gs.group_id IN (:...ids)', { ids: groups.map((group) => group.id) })
+        .andWhere('gs.left_at IS NULL')
+        .groupBy('gs.group_id')
+        .getRawMany();
+
+      for (const row of rows) counts.set(row.group_id, Number(row.count));
+    }
+
+    return groups.map((group) => toResponse(group, counts.get(group.id) ?? 0));
+  }
+
   private baseQuery(education_id: string): SelectQueryBuilder<GroupEntity> {
     return (
       this.group_repository
@@ -284,7 +309,7 @@ function sortDays(days: number[]): number[] {
   return [...days].sort((a, b) => a - b);
 }
 
-function toResponse(group: GroupEntity): GroupResponseDto {
+function toResponse(group: GroupEntity, students_count: number): GroupResponseDto {
   return {
     id: group.id,
     name: group.name,
@@ -305,6 +330,7 @@ function toResponse(group: GroupEntity): GroupResponseDto {
     lesson_start: group.lesson_start,
     lesson_end: group.lesson_end,
     status: group.status,
+    students_count,
     created_at: group.created_at,
     updated_at: group.updated_at,
   };

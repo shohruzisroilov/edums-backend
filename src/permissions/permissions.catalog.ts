@@ -17,6 +17,8 @@ export const PERMISSION_CATALOG = {
   branches: ['branches.view', 'branches.create', 'branches.update', 'branches.delete'],
   courses: ['courses.view', 'courses.create', 'courses.update', 'courses.delete'],
   groups: ['groups.view', 'groups.create', 'groups.update', 'groups.delete'],
+  students: ['students.view', 'students.create', 'students.update', 'students.delete'],
+  leads: ['leads.view', 'leads.create', 'leads.update', 'leads.delete'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

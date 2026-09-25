@@ -9,11 +9,13 @@ import { getDatabaseConfig } from './config/database.config';
 import { EducationsModule } from './educations/educations.module';
 import { GroupsModule } from './groups/groups.module';
 import { HealthModule } from './health/health.module';
+import { LeadsModule } from './leads/leads.module';
 import { PermissionsModule } from './permissions/permissions.module';
 import { PlatformSettingsModule } from './platform_settings/platform_settings.module';
 import { RolesModule } from './roles/roles.module';
 import { RoomsModule } from './rooms/rooms.module';
 import { SmsModule } from './sms/sms.module';
+import { StudentsModule } from './students/students.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { SuperAdminModule } from './super_admin/super_admin.module';
 import { TariffsModule } from './tariffs/tariffs.module';
@@ -43,6 +45,8 @@ import { UsersModule } from './users/users.module';
     CoursesModule,
     RoomsModule,
     GroupsModule,
+    StudentsModule,
+    LeadsModule,
   ],
 })
 export class AppModule {}

@@ -200,6 +200,9 @@ export class GroupResponseDto {
   @ApiProperty({ enum: GroupStatus })
   status: GroupStatus;
 
+  @ApiProperty({ example: 12, description: 'Hozir oqiyotgan oquvchilar soni' })
+  students_count: number;
+
   @ApiProperty()
   created_at: Date;
 

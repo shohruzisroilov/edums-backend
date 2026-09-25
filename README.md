@@ -107,6 +107,8 @@ src/
   rooms/                  # filial xonalari
   courses/                # kurslar (guruh uchun standart narx)
   groups/                 # guruhlar, band vaqt tekshiruvi va dars jadvali
+  students/               # o'quvchilar va ularning guruhlardagi davrlari (group_students)
+  leads/                  # lidlar — potensial o'quvchilar voronkasi, o'quvchiga aylantirish
   uploads/                # rasm yuklash (avatar, logo)
   health/                 # GET /health — servis va baza holati
 
@@ -172,7 +174,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 1.5 | Landing page, o'zi ro'yxatdan o'tish (SMS), 7 kunlik sinov, dinamik tariflar, qo'lda to'lov | **Tayyor** |
 | 2 | Filiallar | **Tayyor** |
 | 3 | Kurslar, guruhlar, xonalar va dars jadvali | **Tayyor** |
-| 4 | O'quvchilar | Rejada |
+| 4 | O'quvchilar va lidlar | **Tayyor** |
 | 5 | O'quvchi to'lovlari va davomat | Rejada |
 | 6 | Click / Payme orqali avtomatik to'lov | Rejada |
 
@@ -341,6 +343,41 @@ filialli markaz bu haqda o'ylamasa ham bo'ladi.
   `409`) — ularni nofaol qilish mumkin. O'qituvchi hisobi o'chirilsa guruh
   o'qituvchisiz qoladi (`SET NULL`).
 
+### 3.12. O'quvchilar va guruhdagi davrlar
+
+- **O'quvchi** hisob emas — tizimga kirmaydi. Filialga tegishli; o'zining yoki
+  ota-onasining telefonidan **kamida bittasi** shart. Holati: `active` yoki
+  `archived` (arxivdagi o'quvchi yangi guruhga qo'shilmaydi).
+- O'quvchining guruhdagi **davri** (`group_students`): `joined_at` →
+  `left_at`. Guruhdan chiqish — `left_at` qo'yish; davr o'chirilmaydi, chunki
+  qarzdorlik shu davr bo'yicha hisoblanadi. Qaytsa — yangi davr ochiladi.
+  Bir guruhda bir o'quvchining faqat **bitta ochiq davri** bo'ladi (qisman
+  unikal indeks).
+- Davrning **o'z oylik narxi** bor: qo'shilganda guruh narxidan olinadi,
+  kamroq qo'yilsa — chegirma.
+- Faqat faol guruhga qo'shiladi. Guruhdagi o'zgarishlar (qo'shish, chiqarish,
+  narx) — `students.update` ruxsati: ular o'quvchi to'laydigan summani
+  o'zgartiradi.
+- Tarixi (davr, to'lov, davomat) bor o'quvchi o'chirilmaydi (`409`) — arxivlanadi.
+
+### 3.13. Lidlar
+
+Potensial o'quvchi: qo'ng'iroq qilgan, Instagram'da yozgan, sinov darsiga
+kelgan. Telefon, manba (`instagram`, `telegram`, `facebook`, `website`,
+`referral`, `walk_in`, `call`, `other`), qiziqqan kursi va holati:
+
+```
+new → contacted → trial → won
+                        ↘ lost
+```
+
+`won` qo'lda qo'yilmaydi — faqat **o'quvchiga aylantirish** orqali
+(`POST /leads/:id/convert`): o'quvchi ochiladi, so'ralsa darhol guruhga
+qo'shiladi va lid `won` bo'lib o'quvchiga bog'lanadi — hammasi bitta
+tranzaksiyada (guruhga qo'shish yiqilsa, o'quvchi ham yaratilmaydi).
+Aylantirish uchun `leads.update` va `students.create`, guruhga qo'shish uchun
+yana `students.update` kerak. Lid o'chirilsa, o'quvchi qoladi.
+
 ## 4. Ma'lumot modeli
 
 ```
@@ -414,6 +451,16 @@ groups             id, education_id → educations (CASCADE),
                    teacher_id → users (SET NULL), room_id → rooms (RESTRICT),
                    name, price, start_date, end_date NULL, lesson_days smallint[],
                    lesson_start time, lesson_end time, status (active|finished)
+students           id, education_id → educations (CASCADE), branch_id → branches
+                   (RESTRICT), first_name, last_name, phone_number NULL,
+                   parent_name NULL, parent_phone NULL, birth_date NULL, note,
+                   status (active|archived)
+group_students     id, education_id, group_id → groups (RESTRICT),
+                   student_id → students (RESTRICT), joined_at, left_at NULL,
+                   monthly_price     UQ (group_id, student_id) WHERE left_at IS NULL
+leads              id, education_id → educations (CASCADE), branch_id, course_id,
+                   student_id (hammasi SET NULL), first_name, last_name NULL,
+                   phone_number, source, status, note
 login_attempts     id, scope (user|super_admin), phone_number, created_at
                    -- faqat muvaffaqiyatsiz urinishlar
 ```
@@ -443,6 +490,14 @@ login_attempts     id, scope (user|super_admin), phone_number, created_at
 | | `groups.create` | Guruh ochish |
 | | `groups.update` | Tahrirlash, tugatish |
 | | `groups.delete` | O'chirish (o'quvchilari yo'q bo'lsa) |
+| O'quvchilar | `students.view` | Ro'yxat, o'quvchi sahifasi, guruhlar tarixi |
+| | `students.create` | O'quvchi qo'shish |
+| | `students.update` | Tahrirlash, arxivlash, guruhga qo'shish/chiqarish, oylik narx |
+| | `students.delete` | O'chirish (tarixi yo'q bo'lsa) |
+| Lidlar | `leads.view` | Ro'yxat va voronka |
+| | `leads.create` | Lid qo'shish |
+| | `leads.update` | Tahrirlash, holat; `students.create` bilan — o'quvchiga aylantirish |
+| | `leads.delete` | O'chirish |
 
 Keyingi bosqichlar shu jadvalga qator qo'shadi (`courses.view`,
 `students.create`, ...). Yangi ruxsat qo'shish tartibi:
@@ -583,6 +638,10 @@ Javob konvertlari:
 | GET | `/branches` | `branches.view` | Filiallar: nom, manzil, telefon, holat. Har bir filialning xonalari (oyna) |
 | `/courses` | `courses.view` | Kurslar: nom, narx, davomiyligi, holat |
 | `/groups` | `groups.view` | Guruhlar: filtrlar (filial, kurs, o'qituvchi, holat), forma — kurs narxi taklif qilinadi, hafta kunlari tugmalari |
+| `/groups/:id` | `groups.view` | Guruh: ma'lumotlar, o'quvchilar (chiqqanlar ham), o'quvchini qidirib qo'shish, davrni tahrirlash/chiqarish |
+| `/students` | `students.view` | O'quvchilar: qidiruv, filial/holat filtri, guruhlari |
+| `/students/:id` | `students.view` | O'quvchi: aloqa, ota-ona, guruhlar tarixi, guruhga qo'shish |
+| `/leads` | `leads.view` | Voronka kartalari, filtrlar, jadvalda holatni o'zgartirish, o'quvchiga aylantirish |
 | `/schedule` | `groups.view` | Haftalik dars jadvali: har bir kun ustuni, filial/o'qituvchi/xona filtri |
 | `/users` | `users.view` | Ro'yxat (`search`, `role_id`, `is_active`, `limit`, `offset`) |
 | GET | `/users/:id` | `users.view` | Bitta foydalanuvchi |
@@ -653,7 +712,33 @@ Guruh javobida kurs, filial, xona (`{ id, name }`) va o'qituvchi
 (`{ id, first_name, last_name }`) ichma-ich keladi. Sana — `YYYY-MM-DD`,
 vaqt — `HH:MM`.
 
-### 7.11. Xato kodlari
+### 7.11. O'quvchilar va guruhdagi davrlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/students` | `students.view` | `search` (ism, telefon, ota-ona telefoni), `branch_id`, `group_id`, `status`, `limit`, `offset`; har birida hozirgi guruhlari |
+| GET | `/students/:id` | `students.view` | Bitta o'quvchi |
+| GET | `/students/:id/enrollments` | `students.view` | Guruhlar tarixi, yangisi birinchi |
+| POST | `/students` | `students.create` | `{ branch_id, first_name, last_name, phone_number?, parent_name?, parent_phone?, birth_date?, note?, status? }` |
+| PATCH | `/students/:id` | `students.update` | Qisman |
+| DELETE | `/students/:id` | `students.delete` | Tarixi bor — `409` |
+| GET | `/groups/:id/students` | `groups.view` yoki `students.view` | Guruhdagilar; `include_left=true` — chiqqanlar ham |
+| POST | `/groups/:id/students` | `students.update` | `{ student_id, joined_at?, monthly_price? }`; ochiq davr bor — `409` |
+| PATCH | `/enrollments/:id` | `students.update` | `{ joined_at?, left_at?, monthly_price? }` |
+
+### 7.12. Lidlar
+
+| Metod | Yo'l | Ruxsat | Tavsif |
+| --- | --- | --- | --- |
+| GET | `/leads` | `leads.view` | `search`, `status`, `source`, `branch_id`, `course_id`, `limit`, `offset` |
+| GET | `/leads/stats` | `leads.view` | `{ new, contacted, trial, won, lost }` — voronka |
+| GET | `/leads/:id` | `leads.view` | Bitta lid |
+| POST | `/leads` | `leads.create` | `{ first_name, last_name?, phone_number, source?, status?, branch_id?, course_id?, note? }` (`won` emas) |
+| PATCH | `/leads/:id` | `leads.update` | Qisman; `won` lidning holati o'zgarmaydi |
+| POST | `/leads/:id/convert` | `leads.update` + `students.create` | `{ branch_id, last_name, first_name?, phone_number?, parent_name?, parent_phone?, group_id?, monthly_price? }` |
+| DELETE | `/leads/:id` | `leads.delete` | O'quvchi qoladi |
+
+### 7.13. Xato kodlari
 
 | Kod | Qachon |
 | --- | --- |
