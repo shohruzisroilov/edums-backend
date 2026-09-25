@@ -157,6 +157,29 @@ export class SendCodeResponseDto {
   code_length: number;
 }
 
+export class SendPasswordResetCodeDto {
+  @ApiProperty({ example: '+998901234568', description: 'Login telefoni' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+}
+
+export class ResetForgottenPasswordDto {
+  @ApiProperty({ example: '+998901234568' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+
+  @ApiProperty({ example: '123456', description: 'SMS dagi 6 xonali kod' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code: string;
+
+  @ApiProperty({ example: 'N3wStr0ngP@ss', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  new_password: string;
+}
+
 /** Self-service sign-up: a new education with its first user, on a free trial. */
 export class RegisterDto {
   @ApiProperty({ example: 'EDU Group', description: "O'quv markaz nomi" })

@@ -70,6 +70,83 @@ describe('Auth', () => {
     });
   });
 
+  describe('forgotten password (console SMS, test number)', () => {
+    const NEW_PASSWORD = 'N3wStr0ngP@ss';
+
+    it('refuses a number with no account', async () => {
+      expectStatus(
+        await app.api.post('/auth/password/send-code', { phone_number: '+998919999999' }),
+        404,
+      );
+    });
+
+    it('does not accept a sign-up code as a reset code', async () => {
+      const { owner } = await createEducation(app.api, await loginSuperAdmin(app.api));
+      const code = '123456';
+
+      await app.data_source.query(
+        `INSERT INTO sms_codes (phone_number, purpose, code_hash, expires_at)
+         VALUES ($1, 'register', encode(sha256($2::bytea), 'hex'), now() + interval '5 minutes')`,
+        [owner.phone_number, code],
+      );
+
+      expectStatus(
+        await app.api.post('/auth/password/reset', {
+          phone_number: owner.phone_number,
+          code,
+          new_password: NEW_PASSWORD,
+        }),
+        400,
+      );
+    });
+
+    it('sets the new password, lifts a login lock and signs in', async () => {
+      const wrong = { phone_number: TEST_PHONE_NUMBER, password: 'wrong-password' };
+
+      for (let attempt = 1; attempt <= 5; attempt += 1) {
+        expectStatus(await app.api.post('/auth/login', wrong), 401);
+      }
+      expectStatus(await app.api.post('/auth/login', wrong), 429);
+
+      expectStatus(
+        await app.api.post('/auth/password/send-code', { phone_number: TEST_PHONE_NUMBER }),
+        200,
+      );
+      const reset = expectStatus(
+        await app.api.post('/auth/password/reset', {
+          phone_number: TEST_PHONE_NUMBER,
+          code: TEST_PHONE_CODE,
+          new_password: NEW_PASSWORD,
+        }),
+        200,
+      );
+      assert.ok(reset.token);
+
+      expectStatus(
+        await app.api.post('/auth/login', { phone_number: TEST_PHONE_NUMBER, password: PASSWORD }),
+        401,
+      );
+      expectStatus(
+        await app.api.post('/auth/login', {
+          phone_number: TEST_PHONE_NUMBER,
+          password: NEW_PASSWORD,
+        }),
+        200,
+      );
+    });
+
+    it('uses a code only once', async () => {
+      expectStatus(
+        await app.api.post('/auth/password/reset', {
+          phone_number: TEST_PHONE_NUMBER,
+          code: TEST_PHONE_CODE,
+          new_password: 'Anoth3rP@ssword',
+        }),
+        400,
+      );
+    });
+  });
+
   describe('login throttling', () => {
     it('locks a phone after five wrong passwords, even for the right one', async () => {
       const { owner } = await createEducation(app.api, await loginSuperAdmin(app.api));

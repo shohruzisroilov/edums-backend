@@ -239,6 +239,14 @@ o'zgarish **darhol** kuchga kiradi — qayta login shart emas.
 
 Super admin yaratgan markaz ham xuddi shu 7 kunlik sinov bilan boshlanadi.
 
+**Parolni unutdim.** Markaz foydalanuvchisi login telefoniga SMS kod oladi
+(`POST /auth/password/send-code`), kod va yangi parolni yuboradi
+(`POST /auth/password/reset`) — parol almashadi, login urinishlari limiti
+tozalanadi va u darhol tizimga kiradi. Kodlar ro'yxatdan o'tish kodlari bilan
+bir jadvalda, lekin `purpose` bilan ajratilgan: biri ikkinchisining o'rniga
+ishlamaydi. Yuborish limiti (daqiqasiga 1, soatiga 5) ikkalasiga umumiy.
+Nofaol hisob uchun kod yuborilmaydi. Super admin uchun bu yo'l yo'q.
+
 ### 3.7. Tariflar va obuna
 
 - **Tarif** — super admin yaratadigan pulli reja: nom, narx, muddat (kun),
@@ -332,7 +340,8 @@ payment_requests   id, education_id → educations (CASCADE), tariff_id (SET NUL
                    tariff_name, price, duration_days, max_users,
                    status (pending|approved|rejected|cancelled), requested_by_id,
                    note, reviewed_at
-sms_codes          id, phone_number, code_hash (sha256), attempts, expires_at,
+sms_codes          id, phone_number, purpose (register|password_reset),
+                   code_hash (sha256), attempts, expires_at,
                    consumed_at
 sms_settings       id (=1), driver (eskiz|console), eskiz_email,
                    eskiz_password_encrypted, eskiz_from, template
@@ -445,6 +454,8 @@ Javob konvertlari:
 | --- | --- | --- |
 | POST | `/auth/register/send-code` | Ro'yxatdan o'tish: telefonga SMS kod |
 | POST | `/auth/register` | Markaz + owner + 7 kunlik sinov; javob login bilan bir xil |
+| POST | `/auth/password/send-code` | Parolni unutdim: login telefoniga SMS kod |
+| POST | `/auth/password/reset` | Kod + yangi parol; javob login bilan bir xil |
 | POST | `/auth/login` | Login → `token` + profil |
 | GET | `/auth/me` | Profil + rollar + **samarali ruxsatlar ro'yxati** |
 | PATCH | `/auth/me` | O'z ismi, familiyasi, rasmi |
@@ -533,6 +544,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | `/` | Hamma | Landing page: imkoniyatlar, qanday boshlanadi, tariflar (bazadan), "Bepul boshlash" |
 | `/register` | Hamma | Ro'yxatdan o'tish: ma'lumotlar → SMS kod → darhol kabinetga |
 | `/login` | Hamma | Bitta forma: avval foydalanuvchi, keyin super admin sifatida kirishga urinadi |
+| `/forgot-password` | Hamma | Parolni unutdim: telefon → SMS kod + yangi parol → darhol kabinetga |
 | `/billing` | `billing.manage` | Obuna holati, tarif tanlash, to'lov ko'rsatmasi, so'rovlar va tarix |
 | `/tariffs` | Super admin | Tariflarni boshqarish |
 | `/payments` | Super admin | To'lov so'rovlarini tasdiqlash / rad etish |

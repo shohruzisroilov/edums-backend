@@ -10,7 +10,9 @@ import { UsersModule } from '../users/users.module';
 import { AuthController } from './controllers/auth.controller';
 import { SmsCodeEntity } from './entities/sms_code.entity';
 import { AuthService } from './services/auth.service';
+import { PasswordResetService } from './services/password_reset.service';
 import { RegistrationService } from './services/registration.service';
+import { SmsCodesService } from './services/sms_codes.service';
 
 @Module({
   imports: [
@@ -22,6 +24,7 @@ import { RegistrationService } from './services/registration.service';
     LoginAttemptsModule,
   ],
   controllers: [AuthController],
-  providers: [AuthService, RegistrationService],
+  providers: [AuthService, RegistrationService, PasswordResetService, SmsCodesService],
+  exports: [SmsCodesService],
 })
 export class AuthModule {}

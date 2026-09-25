@@ -268,6 +268,11 @@ export class UsersService {
     await this.user_repository.update(id, { password: await bcrypt.hash(next, SALT_ROUNDS) });
   }
 
+  /** For a reset the caller has already authorised (an SMS code to the login phone). */
+  async setPassword(id: string, password: string): Promise<void> {
+    await this.user_repository.update(id, { password: await bcrypt.hash(password, SALT_ROUNDS) });
+  }
+
   /* ── Internals ─────────────────────────────────────────────────────────── */
 
   private async insert(
