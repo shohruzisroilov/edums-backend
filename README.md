@@ -126,7 +126,7 @@ Lokal ishlashda (`console` rejimi) ro'yxatdan o'tish kodi backend
 terminalida chiqadi: `[SMS console] +998901234567: EduMS: tasdiqlash kodi 123456`.
 
 **Test raqami (Eskiz ulanguncha):** `console` rejimida `+998 00 000 00 00`
-raqami SMS'siz, doimiy `0000` kodi bilan ro'yxatdan o'tadi (kutish limiti
+raqami SMS'siz, doimiy `000000` kodi bilan ro'yxatdan o'tadi (kutish limiti
 ham yo'q). Rejim `eskiz`ga o'tkazilsa yoki `NODE_ENV=production` bo'lsa,
 bu imkoniyat o'chadi. Raqam login bo'lgani uchun u bilan faqat bir marta
 ro'yxatdan o'tish mumkin — qayta sinash uchun o'sha foydalanuvchi va markazni

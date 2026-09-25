@@ -152,7 +152,7 @@ export class SendCodeResponseDto {
 
   @ApiProperty({
     example: 6,
-    description: 'Kod uzunligi: odatda 6, test raqami (+998000000000, console rejimi) uchun 4',
+    description: 'Kod uzunligi (hozir doim 6)',
   })
   code_length: number;
 }
@@ -189,9 +189,9 @@ export class RegisterDto {
 
   @ApiProperty({
     example: '123456',
-    description: 'SMS dagi 6 xonali kod (test raqami uchun 4 xonali: 0000)',
+    description: 'SMS dagi 6 xonali kod (test raqami uchun: 000000)',
   })
   @IsString()
-  @Matches(/^(\d{4}|\d{6})$/, { message: 'code must be 4 or 6 digits' })
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
   code: string;
 }

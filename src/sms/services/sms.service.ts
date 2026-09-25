@@ -19,7 +19,7 @@ const TEST_CODE = '123456';
  * code and no SMS at all. Switching to Eskiz (or production) turns it off.
  */
 export const TEST_PHONE_NUMBER = '+998000000000';
-export const TEST_PHONE_CODE = '0000';
+export const TEST_PHONE_CODE = '000000';
 
 /**
  * Sends SMS through Eskiz.uz, or — in console mode — only writes the message
