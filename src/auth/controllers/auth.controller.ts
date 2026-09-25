@@ -18,6 +18,7 @@ import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
 import { AuthService } from '../services/auth.service';
+import { PasswordResetService } from '../services/password_reset.service';
 import { RegistrationService } from '../services/registration.service';
 import {
   AuthUserDto,
@@ -25,7 +26,9 @@ import {
   LoginDto,
   LoginResponseDto,
   RegisterDto,
+  ResetForgottenPasswordDto,
   SendCodeResponseDto,
+  SendPasswordResetCodeDto,
   SendRegistrationCodeDto,
   UpdateOwnProfileDto,
 } from '../dtos/auth.dto';
@@ -36,6 +39,7 @@ export class AuthController {
   constructor(
     private readonly auth_service: AuthService,
     private readonly registration_service: RegistrationService,
+    private readonly password_reset_service: PasswordResetService,
   ) {}
 
   @Post('login')
@@ -51,6 +55,7 @@ export class AuthController {
     [400, 'Validatsiya xatosi'],
     [401, 'Telefon yoki parol notogri, yoki hisob faol emas'],
     [403, 'Oquv markaz faol emas'],
+    [429, 'Juda kop notogri urinish — 15 daqiqa kutish kerak'],
   )
   login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
     return this.auth_service.login(dto);
@@ -81,12 +86,51 @@ export class AuthController {
     summary: 'Royxatdan otish (landing page)',
     description:
       'Yangi oquv markaz, uning Owner roli va birinchi foydalanuvchisi yaratiladi hamda ' +
-      'bepul sinov muddati (TRIAL_DAYS, standart 7 kun) boshlanadi. Javob — login bilan bir xil.',
+      'bepul sinov muddati (platforma sozlamalari, standart 7 kun) boshlanadi. ' +
+      'Javob — login bilan bir xil.',
   })
   @ApiResponse({ status: 201, type: LoginResponseDto })
   @ApiErrorResponses([400, 'Kod notogri yoki eskirgan'], [409, 'Raqam band'])
   register(@Body() dto: RegisterDto): Promise<LoginResponseDto> {
     return this.registration_service.register(dto);
+  }
+
+  @Post('password/send-code')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Parolni unutdim: SMS kod yuborish',
+    description:
+      'Kod login telefoniga yuboriladi. Kod 5 daqiqa amal qiladi; qayta yuborish — ' +
+      '60 soniyadan keyin, soatiga 5 martagacha (royxatdan otish kodlari bilan birga).',
+  })
+  @ApiResponse({ status: 200, type: SendCodeResponseDto })
+  @ApiErrorResponses(
+    [400, 'Validatsiya xatosi'],
+    [403, 'Hisob faol emas'],
+    [404, 'Bu raqam bilan hisob topilmadi'],
+    [429, 'Kod yaqinda yuborilgan'],
+    [503, 'SMS yuborib bolmadi'],
+  )
+  sendPasswordResetCode(@Body() dto: SendPasswordResetCodeDto): Promise<SendCodeResponseDto> {
+    return this.password_reset_service.sendCode(dto.phone_number);
+  }
+
+  @Post('password/reset')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Parolni unutdim: yangi parol',
+    description:
+      'Kod togri bolsa parol almashtiriladi, login urinishlari limiti tozalanadi va ' +
+      'foydalanuvchi darhol tizimga kiradi — javob login bilan bir xil.',
+  })
+  @ApiResponse({ status: 200, type: LoginResponseDto })
+  @ApiErrorResponses(
+    [400, 'Kod notogri yoki eskirgan'],
+    [403, 'Hisob yoki oquv markaz faol emas'],
+    [404, 'Bu raqam bilan hisob topilmadi'],
+  )
+  resetPassword(@Body() dto: ResetForgottenPasswordDto): Promise<LoginResponseDto> {
+    return this.password_reset_service.reset(dto);
   }
 
   @Get('me')

@@ -4,6 +4,7 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import * as jwt from 'jsonwebtoken';
 import { getJwtExpiresIn, getJwtSecret } from '../../config/env.config';
+import { LoginAttemptsService } from '../../login_attempts/services/login_attempts.service';
 import { SuperAdminEntity } from '../entities/super_admin.entity';
 import {
   SuperAdminLoginDto,
@@ -16,16 +17,22 @@ export class SuperAdminService {
   constructor(
     @InjectRepository(SuperAdminEntity)
     private readonly super_admin_repository: Repository<SuperAdminEntity>,
+    private readonly login_attempts_service: LoginAttemptsService,
   ) {}
 
   async login(login_dto: SuperAdminLoginDto): Promise<SuperAdminLoginResponse> {
     const { phone_number, password } = login_dto;
 
+    await this.login_attempts_service.assertNotLocked('super_admin', phone_number);
+
     const super_admin = await this.super_admin_repository.findOne({
       where: { phone_number },
     });
 
-    if (!super_admin) {
+    // The password is checked before the active flag, so that "inactive" is
+    // only ever told to someone who already knows the password.
+    if (!super_admin || !(await bcrypt.compare(password, super_admin.password))) {
+      await this.login_attempts_service.recordFailure('super_admin', phone_number);
       throw new UnauthorizedException('Invalid phone number or password');
     }
 
@@ -33,11 +40,7 @@ export class SuperAdminService {
       throw new UnauthorizedException('Superadmin account is inactive');
     }
 
-    const is_password_valid = await bcrypt.compare(password, super_admin.password);
-
-    if (!is_password_valid) {
-      throw new UnauthorizedException('Invalid phone number or password');
-    }
+    await this.login_attempts_service.clear(phone_number);
 
     const payload: SuperAdminTokenPayload = {
       id: super_admin.id,

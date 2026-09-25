@@ -43,7 +43,7 @@ export class BillingOverviewDto {
 
   @ApiProperty({
     example: 'Karta: 8600 1234 5678 9012 (Ali Valiyev). Izohga markaz nomini yozing.',
-    description: '.env dagi PAYMENT_INSTRUCTIONS',
+    description: 'Platforma sozlamalaridagi tolov korsatmasi (super admin)',
   })
   payment_instructions: string;
 }

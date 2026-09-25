@@ -36,17 +36,3 @@ export function getJwtExpiresIn(): SignOptions['expiresIn'] {
     ? numeric
     : (raw as SignOptions['expiresIn']);
 }
-
-/** Length of the free trial every new education starts with. */
-export function getTrialDays(): number {
-  const days = Number(process.env.TRIAL_DAYS || 7);
-  return Number.isFinite(days) && days > 0 ? days : 7;
-}
-
-/**
- * Shown on the billing page next to a pending payment request: where to send
- * the money until Click/Payme are integrated.
- */
-export function getPaymentInstructions(): string {
-  return process.env.PAYMENT_INSTRUCTIONS || '';
-}

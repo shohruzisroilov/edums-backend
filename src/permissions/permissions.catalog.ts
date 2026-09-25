@@ -14,6 +14,18 @@ export const PERMISSION_CATALOG = {
   users: ['users.view', 'users.create', 'users.update', 'users.delete'],
   roles: ['roles.view', 'roles.create', 'roles.update', 'roles.delete'],
   billing: ['billing.manage'],
+  branches: ['branches.view', 'branches.create', 'branches.update', 'branches.delete'],
+  courses: ['courses.view', 'courses.create', 'courses.update', 'courses.delete'],
+  groups: ['groups.view', 'groups.create', 'groups.update', 'groups.delete'],
+  students: ['students.view', 'students.create', 'students.update', 'students.delete'],
+  leads: ['leads.view', 'leads.create', 'leads.update', 'leads.delete'],
+  payments: ['payments.view', 'payments.create', 'payments.delete'],
+  attendance: ['attendance.view', 'attendance.mark'],
+  audit: ['audit.view'],
+  settings: ['settings.manage'],
+  reports: ['reports.view'],
+  expenses: ['expenses.view', 'expenses.manage'],
+  salaries: ['salaries.view', 'salaries.manage'],
 } as const;
 
 export type PermissionModule = keyof typeof PERMISSION_CATALOG;

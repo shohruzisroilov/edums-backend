@@ -9,6 +9,6 @@ import { SmsSettingsService } from './services/sms_settings.service';
   imports: [TypeOrmModule.forFeature([SmsSettingsEntity])],
   controllers: [SmsSettingsController],
   providers: [SmsService, SmsSettingsService],
-  exports: [SmsService],
+  exports: [SmsService, SmsSettingsService],
 })
 export class SmsModule {}

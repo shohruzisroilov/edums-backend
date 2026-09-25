@@ -1,0 +1,125 @@
+import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHash, randomInt, timingSafeEqual } from 'crypto';
+import { IsNull, LessThan, MoreThan, Repository } from 'typeorm';
+import { SmsService } from '../../sms/services/sms.service';
+import { SendCodeResponseDto } from '../dtos/auth.dto';
+import { SmsCodeEntity, SmsCodePurpose } from '../entities/sms_code.entity';
+
+const CODE_TTL_SECONDS = 5 * 60;
+const RESEND_AFTER_SECONDS = 60;
+const MAX_CODES_PER_HOUR = 5;
+const MAX_ATTEMPTS = 5;
+
+function hashCode(code: string): string {
+  return createHash('sha256').update(code).digest('hex');
+}
+
+/**
+ * One-time SMS codes that prove a phone belongs to whoever is typing it —
+ * for signing up and for resetting a forgotten password.
+ */
+@Injectable()
+export class SmsCodesService {
+  constructor(
+    @InjectRepository(SmsCodeEntity)
+    private readonly code_repository: Repository<SmsCodeEntity>,
+    private readonly sms_service: SmsService,
+  ) {}
+
+  async send(phone_number: string, purpose: SmsCodePurpose): Promise<SendCodeResponseDto> {
+    // The test number sends no SMS, so there is nothing to throttle.
+    const fixed_code = await this.sms_service.fixedCodeFor(phone_number);
+
+    if (!fixed_code) {
+      await this.assertNotThrottled(phone_number);
+    }
+
+    const code = fixed_code ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
+
+    await this.code_repository.save(
+      this.code_repository.create({
+        phone_number,
+        purpose,
+        code_hash: hashCode(code),
+        expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000),
+      }),
+    );
+
+    if (!fixed_code) {
+      await this.sms_service.sendCode(phone_number, code);
+    }
+
+    return {
+      success: true,
+      expires_in: CODE_TTL_SECONDS,
+      resend_in: fixed_code ? 0 : RESEND_AFTER_SECONDS,
+      code_length: code.length,
+    };
+  }
+
+  /**
+   * Checks the code against the newest one sent to this number for this
+   * purpose. Every wrong guess is counted, so six digits cannot be
+   * brute-forced within its life.
+   */
+  async consume(phone_number: string, purpose: SmsCodePurpose, code: string): Promise<void> {
+    const record = await this.code_repository.findOne({
+      where: { phone_number, purpose, consumed_at: IsNull() },
+      order: { created_at: 'DESC' },
+    });
+
+    if (!record || record.expires_at < new Date() || record.attempts >= MAX_ATTEMPTS) {
+      throw new BadRequestException('Kod eskirgan — yangisini yuboring');
+    }
+
+    const expected = Buffer.from(record.code_hash, 'hex');
+    const actual = Buffer.from(hashCode(code), 'hex');
+
+    if (!timingSafeEqual(expected, actual)) {
+      await this.code_repository.increment({ id: record.id }, 'attempts', 1);
+      throw new BadRequestException('Kod notogri');
+    }
+
+    await this.code_repository.update(record.id, { consumed_at: new Date() });
+  }
+
+  /**
+   * Codes older than the throttling window serve no purpose any more: they
+   * have expired and no longer count towards the hourly limit.
+   */
+  async purgeExpired(): Promise<number> {
+    const { affected } = await this.code_repository.delete({
+      created_at: LessThan(new Date(Date.now() - 60 * 60 * 1000)),
+    });
+
+    return affected ?? 0;
+  }
+
+  /**
+   * One code a minute, five an hour — whatever they are for: SMS costs money
+   * and floods annoy.
+   */
+  private async assertNotThrottled(phone_number: string): Promise<void> {
+    const now = Date.now();
+
+    const [recent, last_hour] = await Promise.all([
+      this.code_repository.exists({
+        where: {
+          phone_number,
+          created_at: MoreThan(new Date(now - RESEND_AFTER_SECONDS * 1000)),
+        },
+      }),
+      this.code_repository.count({
+        where: { phone_number, created_at: MoreThan(new Date(now - 60 * 60 * 1000)) },
+      }),
+    ]);
+
+    if (recent || last_hour >= MAX_CODES_PER_HOUR) {
+      throw new HttpException(
+        'Kod yaqinda yuborilgan — birozdan keyin qayta urinib koring',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+}

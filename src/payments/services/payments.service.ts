@@ -1,0 +1,157 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, Repository } from 'typeorm';
+import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { ActorAccess } from '../../common/types/auth.types';
+import { businessDate } from '../../common/utils/dates';
+import { GroupsService } from '../../groups/services/groups.service';
+import { EnrollmentEntity } from '../../students/entities/enrollment.entity';
+import { StudentsService } from '../../students/services/students.service';
+import {
+  CreateStudentPaymentDto,
+  ListStudentPaymentsDto,
+  StudentPaymentResponseDto,
+} from '../dtos/payment.dto';
+import { PaymentMethod, StudentPaymentEntity } from '../entities/student_payment.entity';
+
+@Injectable()
+export class PaymentsService {
+  constructor(
+    @InjectRepository(StudentPaymentEntity)
+    private readonly payment_repository: Repository<StudentPaymentEntity>,
+    @InjectRepository(EnrollmentEntity)
+    private readonly enrollment_repository: Repository<EnrollmentEntity>,
+    private readonly students_service: StudentsService,
+    private readonly groups_service: GroupsService,
+  ) {}
+
+  /** Newest first; `sum` is over every match, not only this page. */
+  async findAll(
+    query: ListStudentPaymentsDto,
+    education_id: string,
+  ): Promise<PaginatedResult<StudentPaymentResponseDto> & { sum: number }> {
+    const qb = this.payment_repository
+      .createQueryBuilder('payment')
+      .innerJoinAndSelect('payment.student', 'student')
+      .innerJoinAndSelect('payment.group', 'grp')
+      .leftJoinAndSelect('payment.received_by', 'received_by')
+      .where('payment.education_id = :education_id', { education_id });
+
+    if (query.search) {
+      qb.andWhere(
+        new Brackets((w) =>
+          w
+            .where("student.first_name || ' ' || student.last_name ILIKE :search")
+            .orWhere("student.last_name || ' ' || student.first_name ILIKE :search"),
+        ),
+        { search: `%${query.search}%` },
+      );
+    }
+    if (query.student_id) {
+      qb.andWhere('payment.student_id = :student_id', { student_id: query.student_id });
+    }
+    if (query.group_id) qb.andWhere('payment.group_id = :group_id', { group_id: query.group_id });
+    if (query.branch_id) {
+      qb.andWhere('student.branch_id = :branch_id', { branch_id: query.branch_id });
+    }
+    if (query.method) qb.andWhere('payment.method = :method', { method: query.method });
+    if (query.from) qb.andWhere('payment.paid_at >= :from', { from: query.from });
+    if (query.to) qb.andWhere('payment.paid_at <= :to', { to: query.to });
+
+    const sum_row = await qb
+      .clone()
+      .select('COALESCE(SUM(payment.amount), 0)', 'sum')
+      .getRawOne<{ sum: string }>();
+
+    const [payments, count] = await qb
+      .orderBy('payment.paid_at', 'DESC')
+      .addOrderBy('payment.created_at', 'DESC')
+      .take(query.limit)
+      .skip(query.offset)
+      .getManyAndCount();
+
+    return { ...paginated(payments.map(toResponse), count, query), sum: Number(sum_row.sum) };
+  }
+
+  /**
+   * Takes a payment for a group the student is or was in — money for a
+   * group they never joined would sit in a balance nothing ever charges.
+   */
+  async create(
+    dto: CreateStudentPaymentDto,
+    access: ActorAccess,
+  ): Promise<StudentPaymentResponseDto> {
+    await this.students_service.findEntity(dto.student_id, access.education_id);
+    await this.groups_service.findEntity(dto.group_id, access.education_id);
+
+    const enrolled = await this.enrollment_repository.exists({
+      where: { student_id: dto.student_id, group_id: dto.group_id },
+    });
+    if (!enrolled) {
+      throw new BadRequestException('Oquvchi bu guruhda oqimagan');
+    }
+
+    const saved = await this.payment_repository.save(
+      this.payment_repository.create({
+        education_id: access.education_id,
+        student_id: dto.student_id,
+        group_id: dto.group_id,
+        amount: dto.amount,
+        method: dto.method ?? PaymentMethod.CASH,
+        paid_at: dto.paid_at ?? businessDate(),
+        note: dto.note ?? null,
+        received_by_id: access.user_id,
+      }),
+    );
+
+    return this.findOne(saved.id, access.education_id);
+  }
+
+  async findOne(id: string, education_id: string): Promise<StudentPaymentResponseDto> {
+    return toResponse(await this.findEntity(id, education_id));
+  }
+
+  async remove(id: string, education_id: string): Promise<StudentPaymentEntity> {
+    const payment = await this.findEntity(id, education_id);
+    await this.payment_repository.delete({ id: payment.id });
+
+    return payment;
+  }
+
+  private async findEntity(id: string, education_id: string): Promise<StudentPaymentEntity> {
+    const payment = await this.payment_repository.findOne({
+      where: { id, education_id },
+      relations: { student: true, group: true, received_by: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException(`Payment with id ${id} not found`);
+    }
+
+    return payment;
+  }
+}
+
+function toResponse(payment: StudentPaymentEntity): StudentPaymentResponseDto {
+  return {
+    id: payment.id,
+    student: {
+      id: payment.student.id,
+      first_name: payment.student.first_name,
+      last_name: payment.student.last_name,
+    },
+    group: { id: payment.group.id, name: payment.group.name },
+    amount: payment.amount,
+    method: payment.method,
+    paid_at: payment.paid_at,
+    note: payment.note,
+    received_by: payment.received_by
+      ? {
+          id: payment.received_by.id,
+          first_name: payment.received_by.first_name,
+          last_name: payment.received_by.last_name,
+        }
+      : null,
+    created_at: payment.created_at,
+  };
+}

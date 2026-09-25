@@ -152,9 +152,32 @@ export class SendCodeResponseDto {
 
   @ApiProperty({
     example: 6,
-    description: 'Kod uzunligi: odatda 6, test raqami (+998000000000, console rejimi) uchun 4',
+    description: 'Kod uzunligi (hozir doim 6)',
   })
   code_length: number;
+}
+
+export class SendPasswordResetCodeDto {
+  @ApiProperty({ example: '+998901234568', description: 'Login telefoni' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+}
+
+export class ResetForgottenPasswordDto {
+  @ApiProperty({ example: '+998901234568' })
+  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  phone_number: string;
+
+  @ApiProperty({ example: '123456', description: 'SMS dagi 6 xonali kod' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code: string;
+
+  @ApiProperty({ example: 'N3wStr0ngP@ss', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  new_password: string;
 }
 
 /** Self-service sign-up: a new education with its first user, on a free trial. */
@@ -189,9 +212,9 @@ export class RegisterDto {
 
   @ApiProperty({
     example: '123456',
-    description: 'SMS dagi 6 xonali kod (test raqami uchun 4 xonali: 0000)',
+    description: 'SMS dagi 6 xonali kod (test raqami uchun: 000000)',
   })
   @IsString()
-  @Matches(/^(\d{4}|\d{6})$/, { message: 'code must be 4 or 6 digits' })
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
   code: string;
 }

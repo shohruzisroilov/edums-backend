@@ -1,0 +1,249 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Brackets, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { BranchesService } from '../../branches/services/branches.service';
+import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { isForeignKeyViolation } from '../../common/utils/db_errors';
+import {
+  CreateStudentDto,
+  ListStudentsDto,
+  StudentResponseDto,
+  UpdateStudentDto,
+} from '../dtos/student.dto';
+import { EnrollmentEntity } from '../entities/enrollment.entity';
+import { StudentEntity, StudentStatus } from '../entities/student.entity';
+
+@Injectable()
+export class StudentsService {
+  constructor(
+    @InjectRepository(StudentEntity)
+    private readonly student_repository: Repository<StudentEntity>,
+    @InjectRepository(EnrollmentEntity)
+    private readonly enrollment_repository: Repository<EnrollmentEntity>,
+    private readonly branches_service: BranchesService,
+  ) {}
+
+  async findAll(
+    query: ListStudentsDto,
+    education_id: string,
+  ): Promise<PaginatedResult<StudentResponseDto>> {
+    const qb = this.student_repository
+      .createQueryBuilder('student')
+      .leftJoinAndSelect('student.branch', 'branch')
+      .where('student.education_id = :education_id', { education_id });
+
+    if (query.search) {
+      qb.andWhere(
+        new Brackets((w) =>
+          w
+            .where("student.first_name || ' ' || student.last_name ILIKE :search")
+            .orWhere("student.last_name || ' ' || student.first_name ILIKE :search")
+            .orWhere('student.phone_number ILIKE :search')
+            .orWhere('student.parent_phone ILIKE :search'),
+        ),
+        { search: `%${query.search}%` },
+      );
+    }
+    if (query.branch_id) {
+      qb.andWhere('student.branch_id = :branch_id', { branch_id: query.branch_id });
+    }
+    if (query.status) qb.andWhere('student.status = :status', { status: query.status });
+    if (query.group_id) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM group_students gs WHERE gs.student_id = student.id
+           AND gs.group_id = :group_id AND gs.left_at IS NULL)`,
+        { group_id: query.group_id },
+      );
+    }
+
+    const [students, count] = await qb
+      .orderBy('student.last_name', 'ASC')
+      .addOrderBy('student.first_name', 'ASC')
+      .take(query.limit)
+      .skip(query.offset)
+      .getManyAndCount();
+
+    const groups = await this.currentGroups(students.map((student) => student.id));
+
+    return paginated(
+      students.map((student) => toResponse(student, groups.get(student.id) ?? [])),
+      count,
+      query,
+    );
+  }
+
+  async findOne(id: string, education_id: string): Promise<StudentResponseDto> {
+    const student = await this.findEntity(id, education_id);
+    const groups = await this.currentGroups([student.id]);
+
+    return toResponse(student, groups.get(student.id) ?? []);
+  }
+
+  /** Another education's student is a 404: confirming it exists would leak it. */
+  async findEntity(id: string, education_id: string): Promise<StudentEntity> {
+    const student = await this.student_repository.findOne({
+      where: { id, education_id },
+      relations: { branch: true },
+    });
+
+    if (!student) {
+      throw new NotFoundException(`Student with id ${id} not found`);
+    }
+
+    return student;
+  }
+
+  /** A student something new may be attached to — a group, say. */
+  async findUsable(id: string, education_id: string, manager?: EntityManager) {
+    const repository = manager?.getRepository(StudentEntity) ?? this.student_repository;
+    const student = await repository.findOne({ where: { id, education_id } });
+
+    if (!student || student.status !== StudentStatus.ACTIVE) {
+      throw new BadRequestException('Oquvchi topilmadi yoki arxivda');
+    }
+
+    return student;
+  }
+
+  /** `manager` lets a lead's conversion create the student in its own transaction. */
+  async create(
+    dto: CreateStudentDto,
+    education_id: string,
+    manager?: EntityManager,
+  ): Promise<StudentEntity> {
+    await this.branches_service.findUsable(dto.branch_id, education_id);
+
+    const repository = manager?.getRepository(StudentEntity) ?? this.student_repository;
+    const student = repository.create({
+      education_id,
+      branch_id: dto.branch_id,
+      first_name: dto.first_name,
+      last_name: dto.last_name,
+      phone_number: dto.phone_number ?? null,
+      parent_name: dto.parent_name ?? null,
+      parent_phone: dto.parent_phone ?? null,
+      birth_date: dto.birth_date ?? null,
+      note: dto.note ?? null,
+      status: dto.status ?? StudentStatus.ACTIVE,
+    });
+
+    assertReachable(student);
+
+    return repository.save(student);
+  }
+
+  async update(
+    id: string,
+    dto: UpdateStudentDto,
+    education_id: string,
+  ): Promise<StudentResponseDto> {
+    const student = await this.findEntity(id, education_id);
+
+    if (dto.branch_id !== undefined && dto.branch_id !== student.branch_id) {
+      await this.branches_service.findUsable(dto.branch_id, education_id);
+    }
+
+    if (dto.branch_id !== undefined) student.branch_id = dto.branch_id;
+    if (dto.first_name !== undefined) student.first_name = dto.first_name;
+    if (dto.last_name !== undefined) student.last_name = dto.last_name;
+    if (dto.phone_number !== undefined) student.phone_number = dto.phone_number;
+    if (dto.parent_name !== undefined) student.parent_name = dto.parent_name;
+    if (dto.parent_phone !== undefined) student.parent_phone = dto.parent_phone;
+    if (dto.birth_date !== undefined) student.birth_date = dto.birth_date;
+    if (dto.note !== undefined) student.note = dto.note;
+    if (dto.status !== undefined) student.status = dto.status;
+
+    assertReachable(student);
+
+    // update(), not save(): the loaded branch would win over a changed branch_id.
+    await this.student_repository.update(student.id, {
+      branch_id: student.branch_id,
+      first_name: student.first_name,
+      last_name: student.last_name,
+      phone_number: student.phone_number,
+      parent_name: student.parent_name,
+      parent_phone: student.parent_phone,
+      birth_date: student.birth_date,
+      note: student.note,
+      status: student.status,
+    });
+
+    return this.findOne(id, education_id);
+  }
+
+  /** A student with any history is refused by the database; archive them instead. */
+  async remove(id: string, education_id: string): Promise<StudentEntity> {
+    const student = await this.findEntity(id, education_id);
+
+    try {
+      await this.student_repository.delete({ id: student.id });
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ConflictException(
+          'Oquvchining guruh, tolov yoki davomat tarixi bor — uni ochirib bolmaydi, arxivlang',
+        );
+      }
+      throw error;
+    }
+
+    return student;
+  }
+
+  /** The groups each student is in right now, by student id. */
+  private async currentGroups(
+    student_ids: string[],
+  ): Promise<Map<string, { id: string; name: string }[]>> {
+    const result = new Map<string, { id: string; name: string }[]>();
+
+    if (!student_ids.length) {
+      return result;
+    }
+
+    const enrollments = await this.enrollment_repository.find({
+      where: { student_id: In(student_ids), left_at: IsNull() },
+      relations: { group: true },
+      order: { joined_at: 'ASC' },
+    });
+
+    for (const enrollment of enrollments) {
+      const list = result.get(enrollment.student_id) ?? [];
+      list.push({ id: enrollment.group.id, name: enrollment.group.name });
+      result.set(enrollment.student_id, list);
+    }
+
+    return result;
+  }
+}
+
+/** The centre has to be able to call someone: the student or a parent. */
+function assertReachable(student: StudentEntity): void {
+  if (!student.phone_number && !student.parent_phone) {
+    throw new BadRequestException('Oquvchi yoki ota-ona telefonidan kamida bittasi kerak');
+  }
+}
+
+function toResponse(
+  student: StudentEntity,
+  groups: { id: string; name: string }[],
+): StudentResponseDto {
+  return {
+    id: student.id,
+    branch: { id: student.branch.id, name: student.branch.name },
+    first_name: student.first_name,
+    last_name: student.last_name,
+    phone_number: student.phone_number,
+    parent_name: student.parent_name,
+    parent_phone: student.parent_phone,
+    birth_date: student.birth_date,
+    note: student.note,
+    status: student.status,
+    groups,
+    created_at: student.created_at,
+    updated_at: student.updated_at,
+  };
+}

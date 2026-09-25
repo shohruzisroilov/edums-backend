@@ -19,7 +19,7 @@ const TEST_CODE = '123456';
  * code and no SMS at all. Switching to Eskiz (or production) turns it off.
  */
 export const TEST_PHONE_NUMBER = '+998000000000';
-export const TEST_PHONE_CODE = '0000';
+export const TEST_PHONE_CODE = '000000';
 
 /**
  * Sends SMS through Eskiz.uz, or — in console mode — only writes the message
@@ -66,6 +66,14 @@ export class SmsService {
   }
 
   /**
+   * Sends any text — the automatic reminders. Throws with the provider's
+   * reason, so the caller can record why a message did not go out.
+   */
+  async sendMessage(phone_number: string, message: string): Promise<void> {
+    await this.deliver(await this.settings_service.get(), phone_number, message);
+  }
+
+  /**
    * For the super admin checking the settings: unlike sendCode, the reason of
    * a failure is returned to them instead of a generic message.
    */
@@ -87,8 +95,8 @@ export class SmsService {
     message: string,
   ): Promise<void> {
     if (settings.driver === 'console') {
-      // Refused here too, not only on save: the row may have been seeded
-      // from an old .env before the server was switched to production.
+      // Refused here too, not only on save: the row starts in console mode
+      // and may still be in it when the server is switched to production.
       if (isProduction()) {
         throw new Error('Console SMS mode is not allowed in production');
       }

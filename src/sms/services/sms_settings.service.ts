@@ -4,9 +4,8 @@ import { Repository } from 'typeorm';
 import { isProduction } from '../../config/env.config';
 import { SmsSettingsDto, UpdateSmsSettingsDto } from '../dtos/sms_settings.dto';
 import {
-  SMS_DRIVERS,
+  notificationTemplates,
   SMS_SETTINGS_ID,
-  SmsDriver,
   SmsSettingsEntity,
 } from '../entities/sms_settings.entity';
 import { encryptSecret } from '../utils/secret_box';
@@ -27,7 +26,7 @@ export class SmsSettingsService {
   async get(): Promise<SmsSettingsEntity> {
     const settings = await this.settings_repository.findOne({ where: { id: SMS_SETTINGS_ID } });
 
-    return settings ?? this.createFromEnv();
+    return settings ?? this.createDefault();
   }
 
   async getView(): Promise<SmsSettingsDto> {
@@ -41,6 +40,16 @@ export class SmsSettingsService {
     if (dto.eskiz_email !== undefined) settings.eskiz_email = dto.eskiz_email?.trim() || null;
     if (dto.eskiz_from !== undefined) settings.eskiz_from = dto.eskiz_from.trim();
     if (dto.template !== undefined) settings.template = dto.template.trim();
+    if (dto.notifications_enabled !== undefined) {
+      settings.notifications_enabled = dto.notifications_enabled;
+    }
+    if (dto.subscription_template !== undefined) {
+      settings.subscription_template = dto.subscription_template.trim();
+    }
+    if (dto.debt_template !== undefined) settings.debt_template = dto.debt_template.trim();
+    if (dto.absence_template !== undefined) {
+      settings.absence_template = dto.absence_template.trim();
+    }
     // An empty password means "leave it as it is": the form never shows the
     // stored one, so the super admin cannot be expected to retype it.
     if (dto.eskiz_password) settings.eskiz_password_encrypted = encryptSecret(dto.eskiz_password);
@@ -61,23 +70,18 @@ export class SmsSettingsService {
   }
 
   /**
-   * The first read seeds the row from the old .env variables, so an install
-   * that already had Eskiz configured keeps working after the upgrade.
+   * The first read creates the row in console mode; the Eskiz account is then
+   * entered in the panel — there is deliberately no .env fallback for it.
    */
-  private async createFromEnv(): Promise<SmsSettingsEntity> {
-    const env_driver = process.env.SMS_DRIVER as SmsDriver | undefined;
-    const password = process.env.ESKIZ_PASSWORD;
-
+  private async createDefault(): Promise<SmsSettingsEntity> {
     await this.settings_repository
       .createQueryBuilder()
       .insert()
       .values({
         id: SMS_SETTINGS_ID,
-        driver: env_driver && SMS_DRIVERS.includes(env_driver) ? env_driver : 'console',
-        eskiz_email: process.env.ESKIZ_EMAIL || null,
-        eskiz_password_encrypted: password ? encryptSecret(password) : null,
-        eskiz_from: process.env.ESKIZ_FROM || '4546',
-        template: process.env.SMS_TEMPLATE || DEFAULT_TEMPLATE,
+        driver: 'console',
+        eskiz_from: '4546',
+        template: DEFAULT_TEMPLATE,
       })
       // Two requests may race to create it; whichever loses just reads it.
       .orIgnore()
@@ -88,12 +92,18 @@ export class SmsSettingsService {
 }
 
 function toView(settings: SmsSettingsEntity): SmsSettingsDto {
+  const templates = notificationTemplates(settings);
+
   return {
     driver: settings.driver,
     eskiz_email: settings.eskiz_email,
     has_eskiz_password: !!settings.eskiz_password_encrypted,
     eskiz_from: settings.eskiz_from,
     template: settings.template,
+    notifications_enabled: settings.notifications_enabled,
+    subscription_template: templates.subscription,
+    debt_template: templates.debt,
+    absence_template: templates.absence,
     updated_at: settings.updated_at,
   };
 }
