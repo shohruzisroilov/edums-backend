@@ -36,6 +36,8 @@ Swagger: `http://localhost:4000/api-docs`. Super admin: `.env` dagi
 | `npm run seed` | Super adminni yaratish (qayta ishga tushirsa ham xavfsiz) |
 | `npm run test:e2e` | E2E testlar (`test/*.e2e-spec.ts`) — `.env.test` dagi `edums_test` bazasida |
 | `npm run migration:check` | Migratsiyalar entity'lardan orqada qolmaganini tekshiradi (CI uchun) |
+| `npm run lint:check` | Lint tuzatishsiz, bitta ogohlantirish ham xato (CI uchun) |
+| `npm run start:prod` · `migration:run:prod` · `seed:prod` | Kompilyatsiya qilingan `dist/` dan — ishga tushirish, migratsiya, super admin (Docker shularni ishlatadi) |
 
 **Testlar** Node'ning o'z test runner'ida (`node:test`) yozilgan — qo'shimcha
 paket yo'q. Har bir test fayli `edums_test` bazasini o'chirib, **migratsiyalar
@@ -74,6 +76,62 @@ ishlatiladi:
 
 SMS (Eskiz) sozlamalari, sinov muddati va to'lov ko'rsatmasi `.env` da yo'q —
 ular super admin panelida boshqariladi (pastda).
+
+---
+
+## Docker
+
+Butun tizim (PostgreSQL + backend + frontend) bitta buyruq bilan. Frontend
+repo shu papka yonida turishi kerak (`../edums-frontend`):
+
+```bash
+docker compose up -d --build   # frontend: http://localhost:3000, API: http://localhost:4000/api
+docker compose logs -f backend
+docker compose down            # to'xtatish (ma'lumotlar volume'da qoladi)
+```
+
+Podman'da ham ishlaydi: `podman-compose up -d --build`.
+
+Backend konteyneri har ishga tushganda migratsiyalarni qo'llaydi, super
+adminni yaratadi (bor bo'lsa o'tkazib yuboradi), keyin API'ni ko'taradi.
+`NODE_ENV=production`, ya'ni sxema faqat migratsiyalar bilan quriladi va SMS
+`console` rejimida ishlamaydi — Eskiz'ni super admin panelida ulash kerak.
+Baza (`pgdata`) va yuklangan fayllar (`uploads`) volume'larda saqlanadi.
+
+O'zgaruvchilar shu papkadagi `.env` dan olinadi (lokal ishlash uchungisi ham
+yaraydi). Baza konteyner ichida, uning ulanish sozlamalarini compose o'zi
+beradi — `.env` dagi `DB_*` ishlatilmaydi.
+
+| O'zgaruvchi | Standart | Ma'nosi |
+| --- | --- | --- |
+| `JWT_SECRET` | — | **Majburiy**, standart dev kalitidan farqli |
+| `SUPERADMIN_PASSWORD` | — | **Majburiy** — birinchi ishga tushishda yaratiladigan super admin paroli |
+| `SUPERADMIN_PHONE_NUMBER` | `+998901234567` | Super admin telefoni |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `edums`, `postgres`, `postgres` | Konteynerdagi baza |
+| `BACKEND_PORT`, `FRONTEND_PORT` | `4000`, `3000` | Tashqi portlar |
+| `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_FILES_URL` | `http://localhost:4000/api`, `http://localhost:4000` | Brauzer backendga murojaat qiladigan manzil. Frontend build vaqtida kodga yoziladi — o'zgarsa `--build` bilan qayta yig'iladi |
+| `CORS_ORIGIN` | `http://localhost:3000` | Frontend manzili |
+
+Portlar yoki domen o'zgarsa, juftlari birga o'zgaradi: `BACKEND_PORT` ↔
+`NEXT_PUBLIC_API_URL`, `FRONTEND_PORT` ↔ `CORS_ORIGIN`. Bazaning porti
+tashqariga ochilmagan — kerak bo'lsa `docker compose exec postgres psql -U postgres edums`.
+
+Faqat backend image'i: `docker build -t edums-backend .` — tashqi bazaga
+`DB_*`, `JWT_SECRET` va boshqa o'zgaruvchilar bilan ulanadi.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) — `main` va `dev` ga push hamda
+har bir pull request'da:
+
+1. `lint:check`, `format:check`, `typecheck`, `build`;
+2. toza bazada `migration:run` + `migration:check` — migratsiya
+   yozilmagan entity o'zgarishi o'tmaydi;
+3. `test:e2e` — PostgreSQL service konteynerida;
+4. alohida job'da Docker image yig'iladi (push qilinmaydi).
+
+Frontend repo'da ham shunday workflow bor: lint, format, typecheck, build va
+Docker image.
 
 ---
 
@@ -189,6 +247,7 @@ Tizim qadamma-qadam quriladi. Har bir bosqich oldingisining ustiga qo'shiladi.
 | 7 | Login limiti, parolni SMS bilan tiklash, platforma sozlamalari, e2e testlar | **Tayyor** |
 | 8 | Harakatlar tarixi (audit log), avtomatik SMS eslatmalar va rejalashtiruvchi | **Tayyor** |
 | 9 | Dashboard va hisobotlar, xarajatlar, o'qituvchi oyligi | **Tayyor** |
+| 10 | Docker Compose va CI (GitHub Actions) | **Tayyor** |
 
 Har bir yangi bosqich o'z ruxsatlarini katalogga qo'shadi (5-bo'lim) — rollar
 tizimining o'zi o'zgarmaydi.

@@ -1,0 +1,68 @@
+# Butun tizim bitta buyruq bilan: PostgreSQL + backend + frontend.
+# Frontend repo shu papka yonida turishi kerak (../edums-frontend).
+#
+#   docker compose up -d --build
+#
+# O'zgaruvchilar shu papkadagi .env dan olinadi. Majburiylari — JWT_SECRET va
+# SUPERADMIN_PASSWORD; qolganlari va ularning standart qiymatlari — README.md,
+# "Docker" bo'limi.
+
+name: edums
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-edums}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB:-edums}
+      DB_USER: ${POSTGRES_USER:-postgres}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      JWT_SECRET: ${JWT_SECRET:?.env da JWT_SECRET berilishi kerak}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      SUPERADMIN_PHONE_NUMBER: ${SUPERADMIN_PHONE_NUMBER:-+998901234567}
+      SUPERADMIN_PASSWORD: ${SUPERADMIN_PASSWORD:?.env da SUPERADMIN_PASSWORD berilishi kerak}
+    volumes:
+      - uploads:/app/uploads
+    ports:
+      - '${BACKEND_PORT:-4000}:4000'
+
+  frontend:
+    build:
+      context: ../edums-frontend
+      # Brauzer API'ga to'g'ridan-to'g'ri murojaat qiladi, shuning uchun bu
+      # manzillar tashqaridan ochiladigan bo'lishi kerak. Ular build vaqtida
+      # kodga yoziladi — o'zgarsa, frontend qayta build qilinadi.
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000/api}
+        NEXT_PUBLIC_FILES_URL: ${NEXT_PUBLIC_FILES_URL:-http://localhost:4000}
+    restart: unless-stopped
+    init: true
+    depends_on:
+      - backend
+    ports:
+      - '${FRONTEND_PORT:-3000}:3000'
+
+volumes:
+  pgdata:
+  uploads:
