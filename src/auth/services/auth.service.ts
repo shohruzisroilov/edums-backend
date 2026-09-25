@@ -4,6 +4,7 @@ import * as jwt from 'jsonwebtoken';
 import { AccessService } from '../../access/services/access.service';
 import { getJwtExpiresIn, getJwtSecret } from '../../config/env.config';
 import { AuthTokenPayload } from '../../common/types/auth.types';
+import { LoginAttemptsService } from '../../login_attempts/services/login_attempts.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
 import { UserEntity } from '../../users/entities/user.entity';
 import { OwnProfileChanges, UsersService } from '../../users/services/users.service';
@@ -15,20 +16,26 @@ export class AuthService {
     private readonly users_service: UsersService,
     private readonly access_service: AccessService,
     private readonly subscriptions_service: SubscriptionsService,
+    private readonly login_attempts_service: LoginAttemptsService,
   ) {}
 
   async login(dto: LoginDto): Promise<LoginResponseDto> {
+    await this.login_attempts_service.assertNotLocked('user', dto.phone_number);
+
     const user = await this.users_service.findForAuth(dto.phone_number);
 
     // Same message for "no such user" and "wrong password" so the endpoint
     // cannot be used to discover which phone numbers are registered.
     if (!user || !(await bcrypt.compare(dto.password, user.password))) {
+      await this.login_attempts_service.recordFailure('user', dto.phone_number);
       throw new UnauthorizedException('Telefon raqami yoki parol notogri');
     }
 
     if (!user.is_active) {
       throw new UnauthorizedException('Hisob faol emas');
     }
+
+    await this.login_attempts_service.clear(dto.phone_number);
 
     return this.startSession(user);
   }

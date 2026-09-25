@@ -51,6 +51,7 @@ export class AuthController {
     [400, 'Validatsiya xatosi'],
     [401, 'Telefon yoki parol notogri, yoki hisob faol emas'],
     [403, 'Oquv markaz faol emas'],
+    [429, 'Juda kop notogri urinish — 15 daqiqa kutish kerak'],
   )
   login(@Body() dto: LoginDto): Promise<LoginResponseDto> {
     return this.auth_service.login(dto);

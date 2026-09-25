@@ -26,7 +26,11 @@ export class SuperAdminController {
     description: 'Telefon va parol boyicha JWT token qaytaradi.',
   })
   @ApiResponse({ status: 200, description: 'Login muvaffaqiyatli', type: SuperAdminLoginResponse })
-  @ApiErrorResponses([400, 'Validatsiya xatosi'], [401, 'Telefon yoki parol notogri'])
+  @ApiErrorResponses(
+    [400, 'Validatsiya xatosi'],
+    [401, 'Telefon yoki parol notogri'],
+    [429, 'Juda kop notogri urinish — 15 daqiqa kutish kerak'],
+  )
   async login(@Body() login_dto: SuperAdminLoginDto): Promise<SuperAdminLoginResponse> {
     return this.super_admin_service.login(login_dto);
   }

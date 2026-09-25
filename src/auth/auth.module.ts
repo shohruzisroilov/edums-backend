@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EducationEntity } from '../educations/entities/education.entity';
+import { LoginAttemptsModule } from '../login_attempts/login_attempts.module';
 import { RolesModule } from '../roles/roles.module';
 import { SmsModule } from '../sms/sms.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
@@ -18,6 +19,7 @@ import { RegistrationService } from './services/registration.service';
     RolesModule,
     SubscriptionsModule,
     SmsModule,
+    LoginAttemptsModule,
   ],
   controllers: [AuthController],
   providers: [AuthService, RegistrationService],

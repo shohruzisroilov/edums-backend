@@ -326,6 +326,8 @@ sms_codes          id, phone_number, code_hash (sha256), attempts, expires_at,
                    consumed_at
 sms_settings       id (=1), driver (eskiz|console), eskiz_email,
                    eskiz_password_encrypted, eskiz_from, template
+login_attempts     id, scope (user|super_admin), phone_number, created_at
+                   -- faqat muvaffaqiyatsiz urinishlar
 ```
 
 ## 5. Ruxsatlar katalogi
@@ -512,7 +514,7 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 | 403 | Ruxsat yetmaydi, 6-bo'limdagi qoidalar buzilgan, markaz faol emas |
 | 404 | Yozuv yo'q yoki boshqa markazga tegishli |
 | 409 | Telefon band, rol nomi band, tarif nomi band, rol foydalanuvchilarga biriktirilgan |
-| 429 | SMS kod juda tez-tez so'ralgan |
+| 429 | SMS kod juda tez-tez so'ralgan; login'da 15 daqiqada 5 marta noto'g'ri parol |
 
 ## 8. Frontend
 
@@ -552,3 +554,9 @@ bir markaz fayllarini boshqasiga ochib qo'yardi.
 - Har bir so'rovda tekshiriladi: foydalanuvchi mavjud, faol, o'chirilmagan,
   markazi faol, obunasi amalda.
 - SMS kodlar bazada faqat sha256 hash ko'rinishida saqlanadi.
+- **Parol tanlashdan himoya:** bitta telefon raqamiga 15 daqiqa ichida 5 marta
+  noto'g'ri parol kiritilsa, shu raqam bilan kirish `429` qaytaradi — to'g'ri
+  parol bilan ham — eng eski urinish 15 daqiqalik oynadan chiqquncha.
+  Foydalanuvchi va super admin logini alohida hisoblanadi; muvaffaqiyatli
+  kirish raqamning hisoblagichlarini tozalaydi. IP bo'yicha emas, raqam
+  bo'yicha: reverse proxy ortida barcha mijozlar bitta IP bilan keladi.
