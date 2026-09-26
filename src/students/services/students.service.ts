@@ -4,11 +4,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, EntityManager, In, IsNull, Repository } from 'typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { Brackets, DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
+import { studentBalances } from '../../payments/services/balances.service';
 import {
   CreateStudentDto,
   ListStudentsDto,
@@ -26,11 +27,17 @@ export class StudentsService {
     @InjectRepository(EnrollmentEntity)
     private readonly enrollment_repository: Repository<EnrollmentEntity>,
     private readonly branches_service: BranchesService,
+    @InjectDataSource() private readonly data_source: DataSource,
   ) {}
 
+  /**
+   * `with_balance` — only for someone who may see payments: a teacher looks
+   * students up too, but what they owe is not theirs to see.
+   */
   async findAll(
     query: ListStudentsDto,
     education_id: string,
+    { with_balance = false }: { with_balance?: boolean } = {},
   ): Promise<PaginatedResult<StudentResponseDto>> {
     const qb = this.student_repository
       .createQueryBuilder('student')
@@ -68,10 +75,18 @@ export class StudentsService {
       .skip(query.offset)
       .getManyAndCount();
 
-    const groups = await this.currentGroups(students.map((student) => student.id));
+    const ids = students.map((student) => student.id);
+    const [groups, balances] = await Promise.all([
+      this.currentGroups(ids),
+      with_balance ? studentBalances(this.data_source, education_id, ids) : null,
+    ]);
 
     return paginated(
-      students.map((student) => toResponse(student, groups.get(student.id) ?? [])),
+      students.map((student) => ({
+        ...toResponse(student, groups.get(student.id) ?? []),
+        // Never in a group — nothing charged, nothing owed.
+        ...(balances && { balance: balances.get(student.id) ?? 0 }),
+      })),
       count,
       query,
     );

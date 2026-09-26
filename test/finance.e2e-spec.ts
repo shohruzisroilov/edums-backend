@@ -164,6 +164,21 @@ describe('Payments, balances and attendance', () => {
       assert.equal(page.total_debt, 700000);
     });
 
+    it('shows each balance in the students list, only to who may see payments', async () => {
+      const list = expectStatus(await get('/students?limit=50'), 200).data;
+      const by_id = new Map(list.map((row: any) => [row.id, row.balance]));
+      assert.equal(by_id.get(students.a), -300000);
+      assert.equal(by_id.get(students.b), 0);
+      assert.equal(by_id.get(students.c), 0);
+      assert.equal(by_id.get(students.d), -400000);
+
+      const role = await createRole(app.api, owner.token, 'Qabulxona', ['students.view']);
+      const reception = await createUser(app.api, owner.token, [role.id]);
+      const hidden = expectStatus(await get('/students', reception.token), 200).data;
+      assert.ok(hidden.length > 0);
+      assert.ok(hidden.every((row: any) => !('balance' in row)));
+    });
+
     it('sums the payments list over every match', async () => {
       const all = expectStatus(await get('/payments'), 200);
       assert.equal(all.count, 2);

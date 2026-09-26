@@ -141,6 +141,14 @@ export class StudentResponseDto {
   @ApiProperty({ type: [RefDto], description: 'Hozir oqiyotgan guruhlari' })
   groups: RefDto[];
 
+  @ApiPropertyOptional({
+    example: -400000,
+    description:
+      'Faqat royxatda va payments.view bolsa: tolangan − hisoblangan, barcha guruhlar ' +
+      'boyicha. Manfiy — qarz.',
+  })
+  balance?: number;
+
   @ApiProperty()
   created_at: Date;
 
