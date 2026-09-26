@@ -16,7 +16,12 @@ import { GroupsService } from '../../groups/services/groups.service';
 import { BalancesService } from '../../payments/services/balances.service';
 import { SubscriptionKind } from '../../subscriptions/entities/subscription.entity';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
-import { DashboardDto, MonthAmountDto, PlatformStatsDto } from '../dtos/reports.dto';
+import {
+  DashboardDto,
+  DashboardSetupDto,
+  MonthAmountDto,
+  PlatformStatsDto,
+} from '../dtos/reports.dto';
 
 /** Months shown in the charts, the current one included. */
 const CHART_MONTHS = 6;
@@ -60,6 +65,7 @@ export class ReportsService {
       attendance_rows,
       schedule,
       expense_rows,
+      [setup],
     ] = await Promise.all([
       q<{ active: string; joined: string; left: string }>(
         `SELECT
@@ -105,6 +111,22 @@ export class ReportsService {
          WHERE education_id = $1 AND spent_at >= $2
          GROUP BY 1`,
         [education_id, monthStart(months[0])],
+      ),
+      // Owners are left out of staff: the first step is adding someone else.
+      q<Record<keyof DashboardSetupDto, string>>(
+        `SELECT
+           (SELECT COUNT(*) FROM rooms WHERE education_id = $1) AS rooms,
+           (SELECT COUNT(*) FROM courses WHERE education_id = $1) AS courses,
+           (SELECT COUNT(*) FROM users u
+             WHERE u.education_id = $1 AND u.deleted_at IS NULL
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = u.id AND r.is_system
+               )) AS staff,
+           (SELECT COUNT(*) FROM groups WHERE education_id = $1) AS groups,
+           (SELECT COUNT(*) FROM students WHERE education_id = $1) AS students,
+           (SELECT COUNT(*) FROM student_payments WHERE education_id = $1) AS payments`,
+        [education_id],
       ),
     ]);
 
@@ -159,6 +181,14 @@ export class ReportsService {
           teacher: group.teacher ? personName(group.teacher) : null,
           students_count: group.students_count,
         })),
+      setup: {
+        rooms: Number(setup.rooms),
+        courses: Number(setup.courses),
+        staff: Number(setup.staff),
+        groups: Number(setup.groups),
+        students: Number(setup.students),
+        payments: Number(setup.payments),
+      },
     };
   }
 

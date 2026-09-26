@@ -114,6 +114,16 @@ describe('Dashboard and platform stats', () => {
     assert.equal(dashboard.today.length, 1);
     assert.equal(dashboard.today[0].group.id, group_id);
     assert.equal(dashboard.today[0].students_count, 2);
+
+    // The owner alone is not staff; the default branch has no rooms yet.
+    assert.deepEqual(dashboard.setup, {
+      rooms: 0,
+      courses: 1,
+      staff: 0,
+      groups: 1,
+      students: 2,
+      payments: 1,
+    });
   });
 
   it('is behind reports.view', async () => {

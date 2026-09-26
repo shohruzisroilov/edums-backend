@@ -99,6 +99,16 @@ class DashboardExpensesDto {
   by_month: MonthAmountDto[];
 }
 
+/** How far the education got with setting itself up; drives the getting-started steps. */
+export class DashboardSetupDto {
+  @ApiProperty({ example: 3 }) rooms: number;
+  @ApiProperty({ example: 5 }) courses: number;
+  @ApiProperty({ example: 6, description: 'Owner rolidan boshqa xodimlar' }) staff: number;
+  @ApiProperty({ example: 8, description: 'Har qanday holatdagi guruhlar' }) groups: number;
+  @ApiProperty({ example: 83 }) students: number;
+  @ApiProperty({ example: 228 }) payments: number;
+}
+
 export class DashboardDto {
   @ApiProperty({ type: DashboardStudentsDto })
   students: DashboardStudentsDto;
@@ -129,6 +139,9 @@ export class DashboardDto {
 
   @ApiProperty({ type: [TodayLessonDto], description: 'Bugungi darslar, vaqti boyicha' })
   today: TodayLessonDto[];
+
+  @ApiProperty({ type: DashboardSetupDto, description: 'Boshlash qadamlari uchun sanoq' })
+  setup: DashboardSetupDto;
 }
 
 class PlatformEducationsDto {
