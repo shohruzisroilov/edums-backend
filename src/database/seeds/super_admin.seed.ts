@@ -13,7 +13,10 @@ export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const existing = await super_admin_repository.findOne({ where: { phone_number } });
 
   if (existing) {
-    console.log(`Super admin with phone ${phone_number} already exists — skipping`);
+    existing.password = await bcrypt.hash(password, SALT_ROUNDS);
+    existing.is_active = true;
+    await super_admin_repository.save(existing);
+    console.log(`Super admin password updated for phone: ${phone_number}`);
     return;
   }
 
