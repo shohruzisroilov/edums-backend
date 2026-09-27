@@ -2,7 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class PlatformSettingsDto {
-  @ApiProperty({ example: 7, description: 'Yangi markazning bepul sinov muddati (kun)' })
+  @ApiProperty({ example: 30, description: 'Yangi markazning bepul sinov muddati (kun)' })
   trial_days: number;
 
   @ApiProperty({
@@ -17,12 +17,12 @@ export class PlatformSettingsDto {
 
 /** What the landing and sign-up pages may know without logging in. */
 export class PublicPlatformSettingsDto {
-  @ApiProperty({ example: 7 })
+  @ApiProperty({ example: 30 })
   trial_days: number;
 }
 
 export class UpdatePlatformSettingsDto {
-  @ApiPropertyOptional({ example: 7, minimum: 1, maximum: 365 })
+  @ApiPropertyOptional({ example: 30, minimum: 1, maximum: 365 })
   @IsOptional()
   @IsInt()
   @Min(1)

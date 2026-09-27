@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
+import { CoursesService } from '../../courses/services/courses.service';
 import { EducationEntity } from '../../educations/entities/education.entity';
 import { RolesService } from '../../roles/services/roles.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
@@ -32,6 +33,7 @@ export class RegistrationService {
     private readonly roles_service: RolesService,
     private readonly subscriptions_service: SubscriptionsService,
     private readonly branches_service: BranchesService,
+    private readonly courses_service: CoursesService,
     private readonly sms_codes_service: SmsCodesService,
     private readonly auth_service: AuthService,
   ) {}
@@ -60,6 +62,7 @@ export class RegistrationService {
       const owner_role = await this.roles_service.createOwnerRole(manager, education.id);
       await this.subscriptions_service.startTrial(manager, education.id);
       await this.branches_service.createDefault(manager, education.id);
+      await this.courses_service.createDefault(manager, education.id);
 
       return manager.save(
         manager.create(UserEntity, {

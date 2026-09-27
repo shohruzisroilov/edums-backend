@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { CreateCourseDto, UpdateCourseDto } from '../dtos/course.dto';
 import { CourseEntity } from '../entities/course.entity';
@@ -93,6 +93,21 @@ export class CoursesService {
     }
 
     return course;
+  }
+
+  createDefault(manager: EntityManager, education_id: string): Promise<CourseEntity> {
+    const repository = manager.getRepository(CourseEntity);
+
+    return repository.save(
+      repository.create({
+        education_id,
+        name: 'Ingliz tili (General English)',
+        description: "Boshlang'ich namuna kurs (tahrirlashingiz yoki o'chirishingiz mumkin)",
+        price: 400000,
+        duration_months: 6,
+        is_active: true,
+      }),
+    );
   }
 
   private async assertNameIsFree(

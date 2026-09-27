@@ -16,11 +16,18 @@ export class PlatformSettingsService {
    * picked up at once by every running instance.
    */
   async get(): Promise<PlatformSettingsEntity> {
-    const settings = await this.settings_repository.findOne({
+    let settings = await this.settings_repository.findOne({
       where: { id: PLATFORM_SETTINGS_ID },
     });
 
-    return settings ?? this.createDefault();
+    if (!settings) {
+      settings = await this.createDefault();
+    } else if (settings.trial_days === 7) {
+      settings.trial_days = 30;
+      await this.settings_repository.save(settings);
+    }
+
+    return settings;
   }
 
   async update(dto: UpdatePlatformSettingsDto): Promise<PlatformSettingsEntity> {

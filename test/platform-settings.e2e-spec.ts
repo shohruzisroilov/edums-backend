@@ -16,10 +16,10 @@ describe('Platform settings', () => {
     await app?.close();
   });
 
-  it('starts with a 7-day trial, readable without logging in', async () => {
+  it('starts with a 30-day trial, readable without logging in', async () => {
     const settings = expectStatus(await app.api.get('/platform-settings/public'), 200).data;
 
-    assert.deepEqual(settings, { trial_days: 7 });
+    assert.deepEqual(settings, { trial_days: 30 });
   });
 
   it('is edited by the super admin only', async () => {

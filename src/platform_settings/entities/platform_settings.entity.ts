@@ -3,7 +3,7 @@ import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 /** The id of the one and only row: these settings belong to the whole platform. */
 export const PLATFORM_SETTINGS_ID = 1;
 
-export const DEFAULT_TRIAL_DAYS = 7;
+export const DEFAULT_TRIAL_DAYS = 30;
 
 /**
  * Business settings of the platform, edited by the super admin rather than
