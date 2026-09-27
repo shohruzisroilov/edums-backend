@@ -12,6 +12,15 @@ import {
   SuperAdminTokenPayload,
 } from '../dtos/super_admin.dto';
 
+function normalizePhone(raw: string): string {
+  const cleaned = raw.trim();
+  if (cleaned.startsWith('+')) return cleaned;
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length === 9) return `+998${digits}`;
+  if (digits.length === 12 && digits.startsWith('998')) return `+${digits}`;
+  return `+${digits}`;
+}
+
 @Injectable()
 export class SuperAdminService {
   constructor(
@@ -22,11 +31,12 @@ export class SuperAdminService {
 
   async login(login_dto: SuperAdminLoginDto): Promise<SuperAdminLoginResponse> {
     const { phone_number, password } = login_dto;
+    const normalized_phone = normalizePhone(phone_number);
 
     await this.login_attempts_service.assertNotLocked('super_admin', phone_number);
 
     const super_admin = await this.super_admin_repository.findOne({
-      where: { phone_number },
+      where: [{ phone_number }, { phone_number: normalized_phone }],
     });
 
     // The password is checked before the active flag, so that "inactive" is
