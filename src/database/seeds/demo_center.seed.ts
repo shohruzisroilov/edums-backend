@@ -14,6 +14,8 @@ import { EnrollmentEntity } from '../../students/entities/enrollment.entity';
 import { StudentEntity, StudentStatus } from '../../students/entities/student.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 
+import { purgeEducations } from './super_admin.seed';
+
 const SALT_ROUNDS = 10;
 
 const FIRST_NAMES = [
@@ -47,8 +49,7 @@ export async function seed_demo_center(data_source: DataSource): Promise<void> {
 
     if (education) {
       console.log(`Demo education already exists (ID: ${education.id}). Overwriting demo data...`);
-      // Delete existing demo education (CASCADE will delete related records)
-      await manager.remove(education);
+      await purgeEducations(data_source, [education.id]);
     }
 
     // 1. Create Demo Education

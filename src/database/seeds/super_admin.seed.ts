@@ -16,6 +16,37 @@ function normalizePhone(raw: string): string {
   return `+${digits}`;
 }
 
+export async function purgeEducations(data_source: DataSource, education_ids: string[]): Promise<void> {
+  if (!education_ids.length) return;
+
+  const qr = data_source.createQueryRunner();
+  await qr.connect();
+  try {
+    const ids_str = education_ids.map((id) => `'${id}'`).join(',');
+
+    await qr.query(`DELETE FROM "attendance" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "group_students" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "student_payments" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "leads" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "expenses" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "groups" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "rooms" WHERE "branch_id" IN (SELECT id FROM "branches" WHERE "education_id" IN (${ids_str}))`);
+    await qr.query(`DELETE FROM "courses" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "students" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "user_roles" WHERE "user_id" IN (SELECT id FROM "users" WHERE "education_id" IN (${ids_str}))`);
+    await qr.query(`DELETE FROM "users" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "roles" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "branches" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "subscriptions" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "payment_requests" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "education_settings" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "lead_forms" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "educations" WHERE "id" IN (${ids_str})`);
+  } finally {
+    await qr.release();
+  }
+}
+
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
   const user_repository = data_source.getRepository(UserEntity);
@@ -53,21 +84,9 @@ export async function seed_super_admin(data_source: DataSource): Promise<void> {
     education_ids_to_remove.add(e.id);
   }
 
-  // Remove users belonging to those educations or matching phone
-  const all_users_to_remove = (await user_repository.find()).filter(
-    (u) =>
-      conflicting_users.some((cu) => cu.id === u.id) ||
-      (u.education_id && education_ids_to_remove.has(u.education_id)),
-  );
-
-  if (all_users_to_remove.length > 0) {
-    await user_repository.remove(all_users_to_remove);
-    console.log(`Cleaned up ${all_users_to_remove.length} conflicting user account(s).`);
-  }
-
-  if (conflicting_educations.length > 0) {
-    await education_repository.remove(conflicting_educations);
-    console.log(`Cleaned up ${conflicting_educations.length} education(s) matching super admin phone.`);
+  if (education_ids_to_remove.size > 0) {
+    await purgeEducations(data_source, Array.from(education_ids_to_remove));
+    console.log(`Cleaned up ${education_ids_to_remove.size} conflicting education(s) matching super admin phone.`);
   }
 
   const all_admins = await super_admin_repository.find();
