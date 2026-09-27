@@ -40,15 +40,9 @@ export class SmsService {
 
   constructor(private readonly settings_service: SmsSettingsService) {}
 
-  /** The fixed code in console mode (0000), or null when Eskiz driver or production is in effect. */
+  /** Until Eskiz SMS is fully connected, all phone numbers accept fixed code '0000'. */
   async fixedCodeFor(_phone_number: string): Promise<string | null> {
-    if (isProduction()) {
-      return null;
-    }
-
-    const settings = await this.settings_service.get();
-
-    return settings.driver === 'console' ? TEST_PHONE_CODE : null;
+    return TEST_PHONE_CODE;
   }
 
   /** `phone_number` in the +998XXXXXXXXX form used everywhere else. */
