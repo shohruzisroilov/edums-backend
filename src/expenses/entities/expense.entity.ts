@@ -47,7 +47,7 @@ export class ExpenseEntity {
   @JoinColumn({ name: 'branch_id' })
   branch: BranchEntity | null;
 
-  @Column({ type: 'enum', enum: ExpenseCategory })
+  @Column({ type: 'enum', enum: ExpenseCategory, enumName: 'expenses_category_enum' })
   category: ExpenseCategory;
 
   @Column({ type: 'numeric', precision: 12, scale: 2, transformer: numericTransformer })

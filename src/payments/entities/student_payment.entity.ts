@@ -54,7 +54,12 @@ export class StudentPaymentEntity {
   @Column({ type: 'numeric', precision: 12, scale: 2, transformer: numericTransformer })
   amount: number;
 
-  @Column({ type: 'enum', enum: PaymentMethod, default: PaymentMethod.CASH })
+  @Column({
+    type: 'enum',
+    enum: PaymentMethod,
+    enumName: 'student_payments_method_enum',
+    default: PaymentMethod.CASH,
+  })
   method: PaymentMethod;
 
   @Column({ type: 'date' })

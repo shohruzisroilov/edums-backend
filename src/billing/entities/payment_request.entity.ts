@@ -69,7 +69,12 @@ export class PaymentRequestEntity {
   max_users: number | null;
 
   @ApiProperty({ enum: PaymentRequestStatus })
-  @Column({ type: 'enum', enum: PaymentRequestStatus, default: PaymentRequestStatus.PENDING })
+  @Column({
+    type: 'enum',
+    enum: PaymentRequestStatus,
+    enumName: 'payment_requests_status_enum',
+    default: PaymentRequestStatus.PENDING,
+  })
   status: PaymentRequestStatus;
 
   @ApiProperty({ format: 'uuid', nullable: true, description: 'Sorovni yuborgan foydalanuvchi' })

@@ -98,7 +98,7 @@ export class GroupEntity {
   @Column({ type: 'time', transformer: timeTransformer })
   lesson_end: string;
 
-  @Column({ type: 'enum', enum: GroupStatus, default: GroupStatus.ACTIVE })
+  @Column({ type: 'enum', enum: GroupStatus, enumName: 'groups_status_enum', default: GroupStatus.ACTIVE })
   status: GroupStatus;
 
   @CreateDateColumn()
