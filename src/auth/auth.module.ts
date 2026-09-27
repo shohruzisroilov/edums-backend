@@ -7,6 +7,7 @@ import { LoginAttemptsModule } from '../login_attempts/login_attempts.module';
 import { RolesModule } from '../roles/roles.module';
 import { SmsModule } from '../sms/sms.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
+import { SuperAdminEntity } from '../super_admin/entities/super_admin.entity';
 import { UserEntity } from '../users/entities/user.entity';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './controllers/auth.controller';
@@ -18,7 +19,7 @@ import { SmsCodesService } from './services/sms_codes.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SmsCodeEntity, UserEntity, EducationEntity]),
+    TypeOrmModule.forFeature([SmsCodeEntity, UserEntity, EducationEntity, SuperAdminEntity]),
     UsersModule,
     RolesModule,
     SubscriptionsModule,
