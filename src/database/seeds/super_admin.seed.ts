@@ -2,6 +2,7 @@ import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
 import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
 
+import { EducationEntity } from '../../educations/entities/education.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 
 const SALT_ROUNDS = 10;
@@ -18,18 +19,55 @@ function normalizePhone(raw: string): string {
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
   const user_repository = data_source.getRepository(UserEntity);
+  const education_repository = data_source.getRepository(EducationEntity);
 
   const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998940080473';
   const phone_number = normalizePhone(raw_phone);
+  const digits = raw_phone.replace(/\D/g, '');
+  const phone_suffix = digits.length >= 9 ? digits.slice(-9) : digits;
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
-  // Remove any conflicting regular User accounts that share the super admin phone number
-  const conflicting_users = await user_repository.find({
-    where: [{ phone_number }, { phone_number: raw_phone }],
-  });
-  if (conflicting_users.length > 0) {
-    await user_repository.remove(conflicting_users);
-    console.log(`Cleaned up ${conflicting_users.length} conflicting user account(s) matching super admin phone.`);
+  // 1. Find conflicting regular User accounts that share the super admin phone number
+  const conflicting_users = (await user_repository.find()).filter(
+    (u) =>
+      u.phone_number === phone_number ||
+      u.phone_number === raw_phone ||
+      u.phone_number.endsWith(phone_suffix),
+  );
+
+  const education_ids_to_remove = new Set<string>();
+  for (const u of conflicting_users) {
+    if (u.education_id) education_ids_to_remove.add(u.education_id);
+  }
+
+  // 2. Find conflicting Educations with matching phone number
+  const conflicting_educations = (await education_repository.find()).filter(
+    (e) =>
+      e.phone_number === phone_number ||
+      e.phone_number === raw_phone ||
+      e.phone_number.endsWith(phone_suffix) ||
+      education_ids_to_remove.has(e.id),
+  );
+
+  for (const e of conflicting_educations) {
+    education_ids_to_remove.add(e.id);
+  }
+
+  // Remove users belonging to those educations or matching phone
+  const all_users_to_remove = (await user_repository.find()).filter(
+    (u) =>
+      conflicting_users.some((cu) => cu.id === u.id) ||
+      (u.education_id && education_ids_to_remove.has(u.education_id)),
+  );
+
+  if (all_users_to_remove.length > 0) {
+    await user_repository.remove(all_users_to_remove);
+    console.log(`Cleaned up ${all_users_to_remove.length} conflicting user account(s).`);
+  }
+
+  if (conflicting_educations.length > 0) {
+    await education_repository.remove(conflicting_educations);
+    console.log(`Cleaned up ${conflicting_educations.length} education(s) matching super admin phone.`);
   }
 
   const all_admins = await super_admin_repository.find();
