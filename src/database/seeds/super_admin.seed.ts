@@ -1,8 +1,7 @@
 import * as bcrypt from 'bcrypt';
-import { DataSource } from 'typeorm';
-import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
-
+import { DataSource, QueryRunner } from 'typeorm';
 import { EducationEntity } from '../../educations/entities/education.entity';
+import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 
 const SALT_ROUNDS = 10;
@@ -16,11 +15,17 @@ function normalizePhone(raw: string): string {
   return `+${digits}`;
 }
 
-export async function purgeEducations(data_source: DataSource, education_ids: string[]): Promise<void> {
+export async function purgeEducations(
+  source: DataSource | QueryRunner,
+  education_ids: string[],
+): Promise<void> {
   if (!education_ids.length) return;
 
-  const qr = data_source.createQueryRunner();
-  await qr.connect();
+  const qr = 'createQueryRunner' in source ? source.createQueryRunner() : source;
+  const is_new_qr = 'createQueryRunner' in source;
+
+  if (is_new_qr) await qr.connect();
+
   try {
     const ids_str = education_ids.map((id) => `'${id}'`).join(',');
 
@@ -43,7 +48,7 @@ export async function purgeEducations(data_source: DataSource, education_ids: st
     await qr.query(`DELETE FROM "lead_forms" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "educations" WHERE "id" IN (${ids_str})`);
   } finally {
-    await qr.release();
+    if (is_new_qr) await qr.release();
   }
 }
 
