@@ -37,6 +37,7 @@ export const getDatabaseOptions = (): DataSourceOptions => ({
     max: parseInt(process.env.DB_POOL_MAX || '10', 10),
   },
   synchronize: !isProduction(),
+  migrationsRun: true,
   logging: process.env.LOG_LEVEL === 'debug',
   // Driven by DB_SSL, not by NODE_ENV: a production database on the same host
   // speaks plain TCP, and forcing SSL there
