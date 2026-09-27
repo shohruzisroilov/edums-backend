@@ -49,7 +49,7 @@ export async function seed_demo_center(data_source: DataSource): Promise<void> {
 
     if (education) {
       console.log(`Demo education already exists (ID: ${education.id}). Overwriting demo data...`);
-      await purgeEducations(data_source, [education.id]);
+      await purgeEducations(query_runner, [education.id]);
     }
 
     // 1. Create Demo Education

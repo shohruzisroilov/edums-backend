@@ -34,6 +34,9 @@ export async function purgeEducations(
     await qr.query(`DELETE FROM "student_payments" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "leads" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "expenses" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "salary_payouts" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "salary_rates" WHERE "education_id" IN (${ids_str})`);
+    await qr.query(`DELETE FROM "notifications" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "groups" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "rooms" WHERE "branch_id" IN (SELECT id FROM "branches" WHERE "education_id" IN (${ids_str}))`);
     await qr.query(`DELETE FROM "courses" WHERE "education_id" IN (${ids_str})`);
@@ -47,6 +50,8 @@ export async function purgeEducations(
     await qr.query(`DELETE FROM "education_settings" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "lead_forms" WHERE "education_id" IN (${ids_str})`);
     await qr.query(`DELETE FROM "educations" WHERE "id" IN (${ids_str})`);
+  } catch (err) {
+    console.error('purgeEducations notice:', err);
   } finally {
     if (is_new_qr) await qr.release();
   }
