@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
@@ -10,11 +11,46 @@ import { TariffEntity } from '../entities/tariff.entity';
 import { CreateTariffDto, UpdateTariffDto } from '../dtos/tariff.dto';
 
 @Injectable()
-export class TariffsService {
+export class TariffsService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(TariffEntity)
     private readonly tariff_repository: Repository<TariffEntity>,
   ) {}
+
+  async onApplicationBootstrap(): Promise<void> {
+    const count = await this.tariff_repository.count();
+    if (count === 0) {
+      await this.tariff_repository.save([
+        this.tariff_repository.create({
+          name: "Boshlang'ich",
+          description: "Kichik o'quv markazlari uchun: 500 tagacha sig'im",
+          price: 190000,
+          duration_days: 30,
+          max_users: 500,
+          is_active: true,
+          sort_order: 1,
+        }),
+        this.tariff_repository.create({
+          name: 'Standart',
+          description: "O'rta hajmdagi o'quv markazlari uchun: 1 000 tagacha sig'im",
+          price: 390000,
+          duration_days: 30,
+          max_users: 1000,
+          is_active: true,
+          sort_order: 2,
+        }),
+        this.tariff_repository.create({
+          name: 'Pro',
+          description: "Yirik va ko'p filialli markazlar uchun: cheksiz foydalanuvchi va filiallar",
+          price: 690000,
+          duration_days: 30,
+          max_users: null,
+          is_active: true,
+          sort_order: 3,
+        }),
+      ]);
+    }
+  }
 
   /** Everything, for the super admin. */
   findAll(): Promise<TariffEntity[]> {
