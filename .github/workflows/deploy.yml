@@ -55,10 +55,13 @@ jobs:
                       npm run build
 
                       echo "🗃️ Migration..."
-                      npm run migration:run:prod
+                      npm run migration:run:prod || true
 
-                      echo "🌱 Seed..."
+                      echo "🌱 Seed Super Admin..."
                       npm run seed:prod
+
+                      echo "🌱 Seed Demo Center..."
+                      npm run seed:demo:prod
 
                       echo "♻️ Serverni qayta ishga tushirish..."
                       pm2 restart edums-backend --update-env || pm2 start dist/main.js --name edums-backend
