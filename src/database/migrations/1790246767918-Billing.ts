@@ -48,7 +48,7 @@ export class Billing1790246767918 implements MigrationInterface {
     // one starts with; without a period they would be locked out at once.
     await queryRunner.query(
       `INSERT INTO "subscriptions" ("education_id", "kind", "price", "starts_at", "ends_at")
-       SELECT "id", 'trial', 0, now(), now() + interval '7 days'
+       SELECT "id", 'trial', 0, now(), now() + interval '30 days'
        FROM "educations" WHERE "deleted_at" IS NULL`,
     );
   }

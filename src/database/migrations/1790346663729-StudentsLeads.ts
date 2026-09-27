@@ -29,7 +29,7 @@ export class StudentsLeads1790346663729 implements MigrationInterface {
       `CREATE TYPE "public"."leads_status_enum" AS ENUM('new', 'contacted', 'trial', 'won', 'lost')`,
     );
     await queryRunner.query(
-      `CREATE TABLE "leads" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "education_id" uuid NOT NULL, "branch_id" uuid, "course_id" uuid, "first_name" character varying(100) NOT NULL, "last_name" character varying(100), "phone_number" character varying(20) NOT NULL, "source" "public"."leads_source_enum" NOT NULL DEFAULT 'other', "status" "public"."leads_status_enum" NOT NULL DEFAULT 'new', "note" text, "student_id" uuid, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_cd102ed7a9a4ca7d4d8bfeba406" PRIMARY KEY ("id"))`,
+      `CREATE TABLE "leads" ("id" uuid NOT NULL DEFAULT uuid_generate_v4(), "education_id" uuid NOT NULL, "branch_id" uuid, "course_id" uuid, "first_name" character varying(100) NOT NULL, "last_name" character varying(100), "phone_number" character varying(20) NOT NULL, "source" "public"."leads_source_enum" NOT NULL DEFAULT 'other', "status" "public"."leads_status_enum" NOT NULL DEFAULT 'new', "next_call_date" date, "note" text, "student_id" uuid, "created_at" TIMESTAMP NOT NULL DEFAULT now(), "updated_at" TIMESTAMP NOT NULL DEFAULT now(), CONSTRAINT "PK_cd102ed7a9a4ca7d4d8bfeba406" PRIMARY KEY ("id"))`,
     );
     await queryRunner.query(
       `CREATE INDEX "IDX_0ff38fc0813c91ed9dee064bc3" ON "leads" ("education_id", "status") `,

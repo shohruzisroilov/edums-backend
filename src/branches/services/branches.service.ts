@@ -9,6 +9,7 @@ import { EntityManager, Repository } from 'typeorm';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { CreateBranchDto, UpdateBranchDto } from '../dtos/branch.dto';
 import { BranchEntity, DEFAULT_BRANCH_NAME } from '../entities/branch.entity';
+import { RoomEntity } from '../../rooms/entities/room.entity';
 
 @Injectable()
 export class BranchesService {
@@ -110,10 +111,25 @@ export class BranchesService {
    * Opens the education's first branch. Takes the caller's EntityManager so
    * it lands in the same transaction as the education itself.
    */
-  createDefault(manager: EntityManager, education_id: string): Promise<BranchEntity> {
+  async createDefault(manager: EntityManager, education_id: string): Promise<BranchEntity> {
     const repository = manager.getRepository(BranchEntity);
 
-    return repository.save(repository.create({ education_id, name: DEFAULT_BRANCH_NAME }));
+    const branch = await repository.save(
+      repository.create({ education_id, name: DEFAULT_BRANCH_NAME }),
+    );
+
+    const roomRepository = manager.getRepository(RoomEntity);
+    await roomRepository.save(
+      roomRepository.create({
+        education_id,
+        branch_id: branch.id,
+        name: '101-xona',
+        capacity: 20,
+        is_active: true,
+      }),
+    );
+
+    return branch;
   }
 
   private async assertNameIsFree(
