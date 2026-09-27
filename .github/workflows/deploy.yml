@@ -48,8 +48,8 @@ jobs:
                       echo "📥 Oxirgi o'zgarishlarni olish..."
                       git pull origin main
 
-                      echo "📦 Dependencylarni yangilash..."
-                      npm ci --omit=dev
+                      echo "📦 Dependencylarni o'rnatish..."
+                      npm ci
 
                       echo "🔨 Build..."
                       npm run build
