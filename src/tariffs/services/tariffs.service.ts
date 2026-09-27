@@ -41,10 +41,10 @@ export class TariffsService implements OnApplicationBootstrap {
         }),
         this.tariff_repository.create({
           name: 'Pro',
-          description: "Yirik va ko'p filialli markazlar uchun: 5 000 tagacha sig'im",
+          description: "Yirik va ko'p filialli markazlar uchun: cheksiz foydalanuvchi va filiallar",
           price: 690000,
           duration_days: 30,
-          max_users: 5000,
+          max_users: null,
           is_active: true,
           sort_order: 3,
         }),
