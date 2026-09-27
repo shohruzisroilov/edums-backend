@@ -41,7 +41,7 @@ export class SmsService {
   constructor(private readonly settings_service: SmsSettingsService) {}
 
   /** The fixed code in console mode (0000), or null when Eskiz driver or production is in effect. */
-  async fixedCodeFor(phone_number: string): Promise<string | null> {
+  async fixedCodeFor(_phone_number: string): Promise<string | null> {
     if (isProduction()) {
       return null;
     }
