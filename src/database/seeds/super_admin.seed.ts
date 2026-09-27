@@ -4,19 +4,37 @@ import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity'
 
 const SALT_ROUNDS = 10;
 
+function normalizePhone(raw: string): string {
+  const cleaned = raw.trim();
+  if (cleaned.startsWith('+')) return cleaned;
+  const digits = cleaned.replace(/\D/g, '');
+  if (digits.length === 9) return `+998${digits}`;
+  if (digits.length === 12 && digits.startsWith('998')) return `+${digits}`;
+  return `+${digits}`;
+}
+
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
-  const phone_number = process.env.SUPERADMIN_PHONE_NUMBER || '+998901234567';
+  const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998901234567';
+  const phone_number = normalizePhone(raw_phone);
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
-  const existing = await super_admin_repository.findOne({ where: { phone_number } });
+  // Search by normalized phone, raw phone, or 9-digit suffix
+  const all_admins = await super_admin_repository.find();
+  const existing = all_admins.find(
+    (a) =>
+      a.phone_number === phone_number ||
+      a.phone_number === raw_phone ||
+      a.phone_number.endsWith(raw_phone.replace(/\D/g, '')),
+  );
 
   if (existing) {
+    existing.phone_number = phone_number;
     existing.password = await bcrypt.hash(password, SALT_ROUNDS);
     existing.is_active = true;
     await super_admin_repository.save(existing);
-    console.log(`Super admin password updated for phone: ${phone_number}`);
+    console.log(`Super admin updated with phone: ${phone_number}`);
     return;
   }
 
