@@ -11,7 +11,7 @@ async function run(): Promise<void> {
 
   try {
     await seed_super_admin(AppDataSource);
-    console.log('Seeding complete');
+    console.log('Seeding complete.');
   } finally {
     await AppDataSource.destroy();
   }

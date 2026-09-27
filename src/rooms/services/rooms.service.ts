@@ -19,11 +19,37 @@ export class RoomsService {
     private readonly branches_service: BranchesService,
   ) {}
 
-  findAll(query: ListRoomsDto, education_id: string): Promise<RoomEntity[]> {
+  async findAll(query: ListRoomsDto, education_id: string): Promise<RoomEntity[]> {
+    await this.ensureDefaultRooms(education_id);
     return this.room_repository.find({
       where: query.branch_id ? { education_id, branch_id: query.branch_id } : { education_id },
       order: { is_active: 'DESC', name: 'ASC' },
     });
+  }
+
+  async ensureDefaultRooms(education_id: string): Promise<void> {
+    const count = await this.room_repository.count({ where: { education_id } });
+    if (count === 0) {
+      const branches = await this.branches_service.findAll(education_id);
+      if (branches.length > 0) {
+        await this.room_repository.save([
+          this.room_repository.create({
+            education_id,
+            branch_id: branches[0].id,
+            name: '1-xona',
+            capacity: 15,
+            is_active: true,
+          }),
+          this.room_repository.create({
+            education_id,
+            branch_id: branches[0].id,
+            name: '2-xona',
+            capacity: 20,
+            is_active: true,
+          }),
+        ]);
+      }
+    }
   }
 
   async findOne(id: string, education_id: string): Promise<RoomEntity> {

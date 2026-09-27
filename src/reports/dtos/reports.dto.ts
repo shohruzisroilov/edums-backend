@@ -89,6 +89,9 @@ export class TodayLessonDto {
 
   @ApiProperty({ example: 12 })
   students_count: number;
+
+  @ApiProperty({ example: false, description: 'Bugungi davomat belgilanganmi' })
+  attendance_marked: boolean;
 }
 
 class DashboardExpensesDto {
@@ -97,6 +100,17 @@ class DashboardExpensesDto {
 
   @ApiProperty({ type: [MonthAmountDto], description: 'Oxirgi 6 oy, eskisi birinchi' })
   by_month: MonthAmountDto[];
+}
+
+/** How far the education got with setting itself up; drives the getting-started steps. */
+export class DashboardSetupDto {
+  @ApiProperty({ example: 2 }) branches: number;
+  @ApiProperty({ example: 3 }) rooms: number;
+  @ApiProperty({ example: 5 }) courses: number;
+  @ApiProperty({ example: 6, description: 'Owner rolidan boshqa xodimlar' }) staff: number;
+  @ApiProperty({ example: 8, description: 'Har qanday holatdagi guruhlar' }) groups: number;
+  @ApiProperty({ example: 83 }) students: number;
+  @ApiProperty({ example: 228 }) payments: number;
 }
 
 export class DashboardDto {
@@ -129,6 +143,9 @@ export class DashboardDto {
 
   @ApiProperty({ type: [TodayLessonDto], description: 'Bugungi darslar, vaqti boyicha' })
   today: TodayLessonDto[];
+
+  @ApiProperty({ type: DashboardSetupDto, description: 'Boshlash qadamlari uchun sanoq' })
+  setup: DashboardSetupDto;
 }
 
 class PlatformEducationsDto {

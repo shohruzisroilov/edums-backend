@@ -58,11 +58,14 @@ export class StudentsController {
     summary: 'Oquvchilar',
     description:
       'Ism, familiya, telefon yoki ota-ona telefoni boyicha qidiruv; filial, holat va ' +
-      'guruh (hozir oqiyotganlar) boyicha filter. Har birida hozirgi guruhlari.',
+      'guruh (hozir oqiyotganlar) boyicha filter. Har birida hozirgi guruhlari; ' +
+      'payments.view bolsa — balansi ham.',
   })
   @ApiPaginatedResponse(StudentResponseDto)
   findAll(@Query() query: ListStudentsDto, @CurrentAccess() access: ActorAccess) {
-    return this.students_service.findAll(query, access.education_id);
+    return this.students_service.findAll(query, access.education_id, {
+      with_balance: access.is_owner || access.permissions.has('payments.view'),
+    });
   }
 
   @Get(':id')

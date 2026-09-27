@@ -95,6 +95,7 @@ export class LeadsService {
       status: dto.status,
       branch_id: dto.branch_id ?? null,
       course_id: dto.course_id ?? null,
+      next_call_date: dto.next_call_date ?? null,
       note: dto.note ?? null,
     });
 
@@ -118,6 +119,7 @@ export class LeadsService {
     if (dto.status !== undefined) lead.status = dto.status;
     if (dto.branch_id !== undefined) lead.branch_id = dto.branch_id;
     if (dto.course_id !== undefined) lead.course_id = dto.course_id;
+    if (dto.next_call_date !== undefined) lead.next_call_date = dto.next_call_date;
     if (dto.note !== undefined) lead.note = dto.note;
 
     await this.assertReferences(lead);
@@ -129,6 +131,7 @@ export class LeadsService {
       status: lead.status,
       branch_id: lead.branch_id,
       course_id: lead.course_id,
+      next_call_date: lead.next_call_date,
       note: lead.note,
     });
 
@@ -239,6 +242,7 @@ function toResponse(lead: LeadEntity): LeadResponseDto {
     status: lead.status,
     branch: lead.branch ? { id: lead.branch.id, name: lead.branch.name } : null,
     course: lead.course ? { id: lead.course.id, name: lead.course.name } : null,
+    next_call_date: lead.next_call_date,
     note: lead.note,
     student: lead.student
       ? {

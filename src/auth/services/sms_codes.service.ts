@@ -35,7 +35,7 @@ export class SmsCodesService {
       await this.assertNotThrottled(phone_number);
     }
 
-    const code = fixed_code ?? String(randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = fixed_code ?? String(randomInt(0, 10_000)).padStart(4, '0');
 
     await this.code_repository.save(
       this.code_repository.create({
@@ -60,7 +60,7 @@ export class SmsCodesService {
 
   /**
    * Checks the code against the newest one sent to this number for this
-   * purpose. Every wrong guess is counted, so six digits cannot be
+   * purpose. Every wrong guess is counted, so four digits cannot be
    * brute-forced within its life.
    */
   async consume(phone_number: string, purpose: SmsCodePurpose, code: string): Promise<void> {

@@ -17,11 +17,11 @@ import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { trim, trimToNull } from '../../common/dtos/transforms';
 import { LeadSource, LeadStatus } from '../entities/lead.entity';
 
-/** `won` is not among them: only converting a lead gets it there. */
 export const EDITABLE_LEAD_STATUSES = [
   LeadStatus.NEW,
   LeadStatus.CONTACTED,
   LeadStatus.TRIAL,
+  LeadStatus.WON,
   LeadStatus.LOST,
 ] as const;
 
@@ -49,9 +49,9 @@ export class CreateLeadDto {
   @IsEnum(LeadSource)
   source?: LeadSource;
 
-  @ApiPropertyOptional({ enum: EDITABLE_LEAD_STATUSES, default: LeadStatus.NEW })
+  @ApiPropertyOptional({ enum: LeadStatus, default: LeadStatus.NEW })
   @IsOptional()
-  @IsIn(EDITABLE_LEAD_STATUSES)
+  @IsEnum(LeadStatus)
   status?: LeadStatus;
 
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
@@ -63,6 +63,13 @@ export class CreateLeadDto {
   @IsOptional()
   @IsUUID()
   course_id?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-10-15', nullable: true, description: 'Keyingi qongiroq sanasi (YYYY-MM-DD)' })
+  @IsOptional()
+  @Transform(trimToNull)
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'next_call_date must be YYYY-MM-DD' })
+  next_call_date?: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
@@ -197,6 +204,9 @@ export class LeadResponseDto {
 
   @ApiProperty({ type: RefDto, nullable: true })
   course: RefDto | null;
+
+  @ApiProperty({ nullable: true })
+  next_call_date: string | null;
 
   @ApiProperty({ nullable: true })
   note: string | null;

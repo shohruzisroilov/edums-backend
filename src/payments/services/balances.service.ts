@@ -60,6 +60,31 @@ interface DebtorRow extends BalanceRow {
   total_debt: string;
 }
 
+/**
+ * Each student's balance over all their groups: paid − charged, negative
+ * while they owe. A plain function rather than a service method, so the
+ * students list can use it without the students module depending on this
+ * one (payments already depends on students).
+ */
+export async function studentBalances(
+  data_source: DataSource,
+  education_id: string,
+  student_ids: string[],
+): Promise<Map<string, number>> {
+  if (student_ids.length === 0) return new Map();
+
+  const rows: Array<{ student_id: string; balance: string }> = await data_source.query(
+    `${BALANCES_CTE}
+     SELECT b.student_id, SUM(b.paid - b.charged) AS balance
+     FROM balances b
+     WHERE b.student_id = ANY($3)
+     GROUP BY b.student_id`,
+    [education_id, businessDate(), student_ids],
+  );
+
+  return new Map(rows.map((row) => [row.student_id, Number(row.balance)]));
+}
+
 @Injectable()
 export class BalancesService {
   constructor(@InjectDataSource() private readonly data_source: DataSource) {}
