@@ -60,9 +60,6 @@ jobs:
                       echo "🌱 Seed Super Admin..."
                       npm run seed:prod
 
-                      echo "🌱 Seed Demo Center..."
-                      npm run seed:demo:prod
-
                       echo "♻️ Serverni qayta ishga tushirish..."
                       pm2 restart edums-backend --update-env || pm2 start dist/main.js --name edums-backend
 
