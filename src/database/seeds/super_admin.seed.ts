@@ -8,7 +8,7 @@ export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
   const phone_number = process.env.SUPERADMIN_PHONE_NUMBER || '+998901234567';
-  const password = process.env.SUPERADMIN_PASSWORD || 'SuperAdmin@123';
+  const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
   const existing = await super_admin_repository.findOne({ where: { phone_number } });
 
