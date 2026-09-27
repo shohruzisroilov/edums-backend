@@ -16,12 +16,24 @@ function normalizePhone(raw: string): string {
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
-  const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998901234567';
+  const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998940080473';
   const phone_number = normalizePhone(raw_phone);
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
-  // Search by normalized phone, raw phone, or 9-digit suffix
   const all_admins = await super_admin_repository.find();
+
+  // Clean up any other super admin accounts that do not match target phone number
+  const other_admins = all_admins.filter(
+    (a) =>
+      a.phone_number !== phone_number &&
+      a.phone_number !== raw_phone &&
+      !a.phone_number.endsWith(raw_phone.replace(/\D/g, '')),
+  );
+  if (other_admins.length > 0) {
+    await super_admin_repository.remove(other_admins);
+    console.log(`Cleaned up ${other_admins.length} old super admin account(s).`);
+  }
+
   const existing = all_admins.find(
     (a) =>
       a.phone_number === phone_number ||
