@@ -12,14 +12,15 @@ import { SmsSettingsService } from './sms_settings.service';
 const ESKIZ_API = 'https://notify.eskiz.uz/api';
 
 /** Sent by the test button: any code works, the template is what matters. */
-const TEST_CODE = '123456';
+const TEST_CODE = '1234';
 
 /**
  * Until Eskiz is connected: in console mode this number signs up with a fixed
  * code and no SMS at all. Switching to Eskiz (or production) turns it off.
  */
 export const TEST_PHONE_NUMBER = '+998000000000';
-export const TEST_PHONE_CODE = '000000';
+export const TEST_PHONE_CODE = '0000';
+
 
 /**
  * Sends SMS through Eskiz.uz, or — in console mode — only writes the message
@@ -39,9 +40,9 @@ export class SmsService {
 
   constructor(private readonly settings_service: SmsSettingsService) {}
 
-  /** The fixed code for TEST_PHONE_NUMBER, or null when it is not in effect. */
+  /** The fixed code in console mode (0000), or null when Eskiz driver or production is in effect. */
   async fixedCodeFor(phone_number: string): Promise<string | null> {
-    if (phone_number !== TEST_PHONE_NUMBER || isProduction()) {
+    if (isProduction()) {
       return null;
     }
 

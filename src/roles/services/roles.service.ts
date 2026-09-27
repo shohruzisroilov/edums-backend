@@ -22,6 +22,8 @@ export class RolesService {
   ) {}
 
   async findAll(query: ListRolesDto, access: ActorAccess): Promise<RoleResponseDto[]> {
+    await this.ensureDefaultRolesExist(access.education_id);
+
     const qb = this.role_repository
       .createQueryBuilder('role')
       .leftJoinAndSelect('role.permissions', 'permission')
@@ -113,14 +115,13 @@ export class RolesService {
   }
 
   /**
-   * Opens the Owner role for a freshly created education. Takes the caller's
-   * EntityManager so it lands in the same transaction as the education row:
-   * an education without an Owner role could never get a first user.
+   * Opens default roles (Owner, O'qituvchi, Administrator, Menejer) for a freshly created education.
+   * Takes the caller's EntityManager so it lands in the same transaction as the education row.
    */
-  createOwnerRole(manager: EntityManager, education_id: string): Promise<RoleEntity> {
+  async createOwnerRole(manager: EntityManager, education_id: string): Promise<RoleEntity> {
     const repository = manager.getRepository(RoleEntity);
 
-    return repository.save(
+    const owner_role = await repository.save(
       repository.create({
         education_id,
         name: OWNER_ROLE_NAME,
@@ -129,6 +130,116 @@ export class RolesService {
         permissions: [],
       }),
     );
+
+    await this.createDefaultNonSystemRoles(manager, education_id);
+
+    return owner_role;
+  }
+
+  /**
+   * Ensures that standard default non-system roles (O'qituvchi, Administrator, Menejer)
+   * exist for an education.
+   */
+  async ensureDefaultRolesExist(education_id: string): Promise<void> {
+    const nonSystemCount = await this.role_repository.count({
+      where: { education_id, is_system: false },
+    });
+
+    if (nonSystemCount === 0) {
+      await this.createDefaultNonSystemRoles(this.role_repository.manager, education_id);
+    }
+  }
+
+  private async createDefaultNonSystemRoles(manager: EntityManager, education_id: string): Promise<void> {
+    const repository = manager.getRepository(RoleEntity);
+
+    const default_roles = [
+      {
+        name: "O'qituvchi",
+        description: "O'qituvchi uchun standart ruxsatlar (kurslar, guruhlar, o'quvchilar, davomat)",
+        permissions: [
+          'courses.view',
+          'groups.view',
+          'students.view',
+          'attendance.view',
+          'attendance.mark',
+        ],
+      },
+      {
+        name: 'Administrator',
+        description: "Resepshn va administrator (lidlar, o'quvchilar, guruhlar va to'lovlarni qabul qilish)",
+        permissions: [
+          'leads.view',
+          'leads.create',
+          'leads.update',
+          'students.view',
+          'students.create',
+          'students.update',
+          'groups.view',
+          'groups.create',
+          'groups.update',
+          'courses.view',
+          'attendance.view',
+          'attendance.mark',
+          'payments.view',
+          'payments.create',
+        ],
+      },
+      {
+        name: 'Menejer',
+        description: "Bosh menejer (barcha operatsion boshqaruv, moliya, xodimlar, xarajatlar va hisobotlar)",
+        permissions: [
+          'users.view',
+          'users.create',
+          'users.update',
+          'branches.view',
+          'courses.view',
+          'courses.create',
+          'courses.update',
+          'groups.view',
+          'groups.create',
+          'groups.update',
+          'groups.delete',
+          'students.view',
+          'students.create',
+          'students.update',
+          'students.delete',
+          'leads.view',
+          'leads.create',
+          'leads.update',
+          'leads.delete',
+          'payments.view',
+          'payments.create',
+          'payments.delete',
+          'attendance.view',
+          'attendance.mark',
+          'reports.view',
+          'expenses.view',
+          'expenses.manage',
+          'salaries.view',
+          'salaries.manage',
+          'audit.view',
+        ],
+      },
+    ];
+
+    for (const item of default_roles) {
+      const exists = await repository.exists({
+        where: { education_id, name: item.name },
+      });
+
+      if (!exists) {
+        await repository.save(
+          repository.create({
+            education_id,
+            name: item.name,
+            description: item.description,
+            is_system: false,
+            permissions: this.toPermissionRows(item.permissions),
+          }),
+        );
+      }
+    }
   }
 
   async findOwnerRole(education_id: string): Promise<RoleEntity> {

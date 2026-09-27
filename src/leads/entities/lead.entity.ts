@@ -85,6 +85,9 @@ export class LeadEntity {
   @Column({ type: 'enum', enum: LeadStatus, default: LeadStatus.NEW })
   status: LeadStatus;
 
+  @Column({ type: 'date', nullable: true })
+  next_call_date: string | null;
+
   @Column({ type: 'text', nullable: true })
   note: string | null;
 

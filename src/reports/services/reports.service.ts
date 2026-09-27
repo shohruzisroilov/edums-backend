@@ -66,6 +66,7 @@ export class ReportsService {
       schedule,
       expense_rows,
       [setup],
+      marked_today_rows,
     ] = await Promise.all([
       q<{ active: string; joined: string; left: string }>(
         `SELECT
@@ -115,6 +116,7 @@ export class ReportsService {
       // Owners are left out of staff: the first step is adding someone else.
       q<Record<keyof DashboardSetupDto, string>>(
         `SELECT
+           (SELECT COUNT(*) FROM branches WHERE education_id = $1) AS branches,
            (SELECT COUNT(*) FROM rooms WHERE education_id = $1) AS rooms,
            (SELECT COUNT(*) FROM courses WHERE education_id = $1) AS courses,
            (SELECT COUNT(*) FROM users u
@@ -128,8 +130,13 @@ export class ReportsService {
            (SELECT COUNT(*) FROM student_payments WHERE education_id = $1) AS payments`,
         [education_id],
       ),
+      q<{ group_id: string }>(
+        `SELECT DISTINCT group_id FROM attendance WHERE education_id = $1 AND date = $2`,
+        [education_id, today],
+      ),
     ]);
 
+    const marked_today = new Set(marked_today_rows.map((row) => row.group_id));
     const leads = { new: 0, contacted: 0, trial: 0, won: 0, lost: 0 };
     for (const row of lead_rows) leads[row.status as keyof typeof leads] = Number(row.count);
 
@@ -180,8 +187,10 @@ export class ReportsService {
           room: group.room?.name ?? null,
           teacher: group.teacher ? personName(group.teacher) : null,
           students_count: group.students_count,
+          attendance_marked: marked_today.has(group.id),
         })),
       setup: {
+        branches: Number(setup.branches),
         rooms: Number(setup.rooms),
         courses: Number(setup.courses),
         staff: Number(setup.staff),

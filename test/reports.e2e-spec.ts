@@ -114,6 +114,7 @@ describe('Dashboard and platform stats', () => {
     assert.equal(dashboard.today.length, 1);
     assert.equal(dashboard.today[0].group.id, group_id);
     assert.equal(dashboard.today[0].students_count, 2);
+    assert.equal(dashboard.today[0].attendance_marked, true);
 
     // The owner alone is not staff; the default branch has no rooms yet.
     assert.deepEqual(dashboard.setup, {

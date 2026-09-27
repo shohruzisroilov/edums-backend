@@ -27,7 +27,7 @@ describe('Auth', () => {
         await app.api.post('/auth/register/send-code', { phone_number: TEST_PHONE_NUMBER }),
         200,
       );
-      assert.equal(sent.code_length, 6);
+      assert.equal(sent.code_length, 4);
       assert.equal(sent.resend_in, 0);
 
       const registered = expectStatus(
@@ -56,14 +56,14 @@ describe('Auth', () => {
       expectStatus(response, 409);
     });
 
-    it('refuses a code that is not six digits', async () => {
+    it('refuses a code that is not four digits', async () => {
       const response = await app.api.post('/auth/register', {
         education_name: 'X',
         first_name: 'X',
         last_name: 'X',
         phone_number: '+998912223344',
         password: PASSWORD,
-        code: '0000',
+        code: '00',
       });
 
       expectStatus(response, 400);
@@ -82,7 +82,7 @@ describe('Auth', () => {
 
     it('does not accept a sign-up code as a reset code', async () => {
       const { owner } = await createEducation(app.api, await loginSuperAdmin(app.api));
-      const code = '123456';
+      const code = '1234';
 
       await app.data_source.query(
         `INSERT INTO sms_codes (phone_number, purpose, code_hash, expires_at)

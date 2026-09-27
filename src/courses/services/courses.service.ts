@@ -18,11 +18,44 @@ export class CoursesService {
   ) {}
 
   /** Few per education, so not paged. Active ones first, then by name. */
-  findAll(education_id: string): Promise<CourseEntity[]> {
+  async findAll(education_id: string): Promise<CourseEntity[]> {
+    await this.ensureDefaultCourses(education_id);
     return this.course_repository.find({
       where: { education_id },
       order: { is_active: 'DESC', name: 'ASC' },
     });
+  }
+
+  async ensureDefaultCourses(education_id: string): Promise<void> {
+    const count = await this.course_repository.count({ where: { education_id } });
+    if (count === 0) {
+      await this.course_repository.save([
+        this.course_repository.create({
+          education_id,
+          name: 'Ingliz tili (General English)',
+          description: "Ingliz tili noldan boshlab suhbat va grammatika darajasigacha",
+          price: 400000,
+          duration_months: 6,
+          is_active: true,
+        }),
+        this.course_repository.create({
+          education_id,
+          name: 'Matematika (Abituriyent)',
+          description: "NTM va OTMlarga kirish imtihonlariga tayyorgarlik kurslari",
+          price: 450000,
+          duration_months: 9,
+          is_active: true,
+        }),
+        this.course_repository.create({
+          education_id,
+          name: 'IT va Dasturlash (Frontend)',
+          description: "HTML, CSS, JavaScript va React bo'yicha amaliy dasturlash",
+          price: 600000,
+          duration_months: 6,
+          is_active: true,
+        }),
+      ]);
+    }
   }
 
   async findOne(id: string, education_id: string): Promise<CourseEntity> {

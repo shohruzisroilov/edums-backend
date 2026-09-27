@@ -89,6 +89,9 @@ export class TodayLessonDto {
 
   @ApiProperty({ example: 12 })
   students_count: number;
+
+  @ApiProperty({ example: false, description: 'Bugungi davomat belgilanganmi' })
+  attendance_marked: boolean;
 }
 
 class DashboardExpensesDto {
@@ -101,6 +104,7 @@ class DashboardExpensesDto {
 
 /** How far the education got with setting itself up; drives the getting-started steps. */
 export class DashboardSetupDto {
+  @ApiProperty({ example: 2 }) branches: number;
   @ApiProperty({ example: 3 }) rooms: number;
   @ApiProperty({ example: 5 }) courses: number;
   @ApiProperty({ example: 6, description: 'Owner rolidan boshqa xodimlar' }) staff: number;
