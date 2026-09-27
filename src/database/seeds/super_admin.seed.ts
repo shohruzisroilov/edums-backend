@@ -2,6 +2,8 @@ import * as bcrypt from 'bcrypt';
 import { DataSource } from 'typeorm';
 import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
 
+import { UserEntity } from '../../users/entities/user.entity';
+
 const SALT_ROUNDS = 10;
 
 function normalizePhone(raw: string): string {
@@ -15,10 +17,20 @@ function normalizePhone(raw: string): string {
 
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
+  const user_repository = data_source.getRepository(UserEntity);
 
   const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998940080473';
   const phone_number = normalizePhone(raw_phone);
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
+
+  // Remove any conflicting regular User accounts that share the super admin phone number
+  const conflicting_users = await user_repository.find({
+    where: [{ phone_number }, { phone_number: raw_phone }],
+  });
+  if (conflicting_users.length > 0) {
+    await user_repository.remove(conflicting_users);
+    console.log(`Cleaned up ${conflicting_users.length} conflicting user account(s) matching super admin phone.`);
+  }
 
   const all_admins = await super_admin_repository.find();
 

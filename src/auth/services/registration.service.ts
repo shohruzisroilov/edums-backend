@@ -7,6 +7,7 @@ import { CoursesService } from '../../courses/services/courses.service';
 import { EducationEntity } from '../../educations/entities/education.entity';
 import { RolesService } from '../../roles/services/roles.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
+import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
 import { UserEntity } from '../../users/entities/user.entity';
 import { LoginResponseDto, RegisterDto, SendCodeResponseDto } from '../dtos/auth.dto';
 import { AuthService } from './auth.service';
@@ -30,6 +31,8 @@ export class RegistrationService {
     private readonly user_repository: Repository<UserEntity>,
     @InjectRepository(EducationEntity)
     private readonly education_repository: Repository<EducationEntity>,
+    @InjectRepository(SuperAdminEntity)
+    private readonly super_admin_repository: Repository<SuperAdminEntity>,
     private readonly roles_service: RolesService,
     private readonly subscriptions_service: SubscriptionsService,
     private readonly branches_service: BranchesService,
@@ -79,12 +82,13 @@ export class RegistrationService {
   }
 
   private async assertPhoneIsFree(phone_number: string): Promise<void> {
-    const [user_exists, education_exists] = await Promise.all([
+    const [user_exists, education_exists, super_admin_exists] = await Promise.all([
       this.user_repository.exists({ where: { phone_number }, withDeleted: true }),
       this.education_repository.exists({ where: { phone_number }, withDeleted: true }),
+      this.super_admin_repository.exists({ where: { phone_number } }),
     ]);
 
-    if (user_exists || education_exists) {
+    if (user_exists || education_exists || super_admin_exists) {
       throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
     }
   }
