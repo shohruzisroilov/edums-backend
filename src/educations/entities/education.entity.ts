@@ -49,7 +49,12 @@ export class EducationEntity {
   logo: UploadEntity | null;
 
   @ApiProperty({ enum: EducationStatus, example: EducationStatus.ACTIVE })
-  @Column({ type: 'enum', enum: EducationStatus, default: EducationStatus.ACTIVE })
+  @Column({
+    type: 'enum',
+    enum: EducationStatus,
+    enumName: 'educations_status_enum',
+    default: EducationStatus.ACTIVE,
+  })
   status: EducationStatus;
 
   /** Filled in by EducationsService for the super admin, not stored. */

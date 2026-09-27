@@ -47,7 +47,7 @@ export class AttendanceEntity {
   @Column({ type: 'date' })
   date: string;
 
-  @Column({ type: 'enum', enum: AttendanceStatus })
+  @Column({ type: 'enum', enum: AttendanceStatus, enumName: 'attendance_status_enum' })
   status: AttendanceStatus;
 
   @Column({ type: 'uuid', nullable: true })

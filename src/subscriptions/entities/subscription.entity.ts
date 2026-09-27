@@ -41,7 +41,7 @@ export class SubscriptionEntity {
   education: EducationEntity;
 
   @ApiProperty({ enum: SubscriptionKind })
-  @Column({ type: 'enum', enum: SubscriptionKind })
+  @Column({ type: 'enum', enum: SubscriptionKind, enumName: 'subscriptions_kind_enum' })
   kind: SubscriptionKind;
 
   @ApiProperty({ format: 'uuid', nullable: true, description: 'Trial uchun null' })

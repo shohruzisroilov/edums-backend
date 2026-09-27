@@ -35,10 +35,14 @@ const BALANCES_CTE = `
     GROUP BY sp.student_id, sp.group_id
   ),
   balances AS (
-    SELECT c.student_id, c.group_id, c.charged, c.monthly_price,
+    SELECT
+      COALESCE(c.student_id, p.student_id) AS student_id,
+      COALESCE(c.group_id, p.group_id) AS group_id,
+      COALESCE(c.charged, 0) AS charged,
+      c.monthly_price,
       COALESCE(p.paid, 0) AS paid
     FROM charges c
-    LEFT JOIN paid p ON p.student_id = c.student_id AND p.group_id = c.group_id
+    FULL JOIN paid p ON p.student_id = c.student_id AND p.group_id = c.group_id
   )`;
 
 interface BalanceRow {

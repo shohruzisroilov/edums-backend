@@ -77,7 +77,7 @@ export class StudentEntity {
   note: string | null;
 
   @ApiProperty({ enum: StudentStatus })
-  @Column({ type: 'enum', enum: StudentStatus, default: StudentStatus.ACTIVE })
+  @Column({ type: 'enum', enum: StudentStatus, enumName: 'students_status_enum', default: StudentStatus.ACTIVE })
   status: StudentStatus;
 
   @ApiProperty()
