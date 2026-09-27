@@ -62,7 +62,6 @@ export class RegistrationService {
       const owner_role = await this.roles_service.createOwnerRole(manager, education.id);
       await this.subscriptions_service.startTrial(manager, education.id);
       await this.branches_service.createDefault(manager, education.id);
-      await this.courses_service.createDefault(manager, education.id);
 
       return manager.save(
         manager.create(UserEntity, {
