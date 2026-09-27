@@ -9,11 +9,11 @@ concurrency:
     cancel-in-progress: true
 
 jobs:
-    # ── 1. Lint va typecheck ───────────────────────────────────────────────────
     check:
         name: Lint & typecheck
         runs-on: ubuntu-latest
         timeout-minutes: 10
+
         steps:
             - uses: actions/checkout@v4
 
@@ -26,12 +26,12 @@ jobs:
             - run: npm run lint:check
             - run: npm run typecheck
 
-    # ── 2. Serverga deploy ────────────────────────────────────────────────────
     deploy:
         name: Deploy
         runs-on: ubuntu-latest
         needs: check
         timeout-minutes: 20
+
         steps:
             - name: Deploy via SSH
               uses: appleboy/ssh-action@v1.0.3
@@ -58,6 +58,8 @@ jobs:
                       npm run migration:run:prod
 
                       echo "♻️ Serverni qayta ishga tushirish..."
-                      pm2 restart edums-backend || pm2 start dist/main.js --name edums-backend
+                      pm2 restart edums-backend --update-env || pm2 start dist/main.js --name edums-backend
+
+                      pm2 save
 
                       echo "✅ Deploy muvaffaqiyatli!"
