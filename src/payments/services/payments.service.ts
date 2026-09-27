@@ -7,6 +7,7 @@ import { businessDate } from '../../common/utils/dates';
 import { GroupsService } from '../../groups/services/groups.service';
 import { EnrollmentEntity } from '../../students/entities/enrollment.entity';
 import { StudentsService } from '../../students/services/students.service';
+import { EnrollmentsService } from '../../students/services/enrollments.service';
 import {
   CreateStudentPaymentDto,
   ListStudentPaymentsDto,
@@ -23,6 +24,7 @@ export class PaymentsService {
     private readonly enrollment_repository: Repository<EnrollmentEntity>,
     private readonly students_service: StudentsService,
     private readonly groups_service: GroupsService,
+    private readonly enrollments_service: EnrollmentsService,
   ) {}
 
   /** Newest first; `sum` is over every match, not only this page. */
@@ -74,8 +76,8 @@ export class PaymentsService {
   }
 
   /**
-   * Takes a payment for a group the student is or was in — money for a
-   * group they never joined would sit in a balance nothing ever charges.
+   * Takes a payment for a group. If the student is not yet enrolled in the group,
+   * automatically enrolls them starting from the payment date.
    */
   async create(
     dto: CreateStudentPaymentDto,
@@ -88,7 +90,14 @@ export class PaymentsService {
       where: { student_id: dto.student_id, group_id: dto.group_id },
     });
     if (!enrolled) {
-      throw new BadRequestException('Oquvchi bu guruhda oqimagan');
+      await this.enrollments_service.enroll(
+        dto.group_id,
+        {
+          student_id: dto.student_id,
+          joined_at: dto.paid_at ?? businessDate(),
+        },
+        access.education_id,
+      );
     }
 
     const saved = await this.payment_repository.save(
