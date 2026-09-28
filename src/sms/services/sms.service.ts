@@ -10,26 +10,24 @@ import { decryptSecret } from '../utils/secret_box';
 import { SmsSettingsService } from './sms_settings.service';
 
 const ESKIZ_API = 'https://notify.eskiz.uz/api';
+const DEVSMS_API = 'https://devsms.uz/api';
 
 /** Sent by the test button: any code works, the template is what matters. */
 const TEST_CODE = '1234';
 
 /**
- * Until Eskiz is connected: in console mode this number signs up with a fixed
- * code and no SMS at all. Switching to Eskiz (or production) turns it off.
+ * Until Eskiz or DevSMS is connected: in console mode this number signs up with a fixed
+ * code and no SMS at all. Switching to Eskiz/DevSMS (or production) turns it off.
  */
 export const TEST_PHONE_NUMBER = '+998000000000';
 export const TEST_PHONE_CODE = '0000';
 
 
 /**
- * Sends SMS through Eskiz.uz, or — in console mode — only writes the message
- * to the log, so the project runs locally without an Eskiz account. Which of
- * the two, and the Eskiz account itself, are set by the super admin
+ * Sends SMS through DevSMS.uz, Eskiz.uz, or — in console mode — only writes the message
+ * to the log, so the project runs locally without an SMS account. Which of
+ * them, and the provider account itself, are set by the super admin
  * (SmsSettingsService).
- *
- * Eskiz only delivers texts that match a template approved in its cabinet;
- * until then an account can send nothing but its fixed test message.
  */
 @Injectable()
 export class SmsService {
@@ -40,9 +38,16 @@ export class SmsService {
 
   constructor(private readonly settings_service: SmsSettingsService) {}
 
-  /** Until Eskiz SMS is fully connected, all phone numbers accept fixed code '0000'. */
-  async fixedCodeFor(_phone_number: string): Promise<string | null> {
-    return TEST_PHONE_CODE;
+  /**
+   * In console mode, or for the designated test phone, returns the fixed code '0000'.
+   * When connected to Eskiz or DevSMS, real phone numbers receive actual SMS.
+   */
+  async fixedCodeFor(phone_number: string): Promise<string | null> {
+    const settings = await this.settings_service.get();
+    if (settings.driver === 'console' || phone_number === TEST_PHONE_NUMBER) {
+      return TEST_PHONE_CODE;
+    }
+    return null;
   }
 
   /** `phone_number` in the +998XXXXXXXXX form used everywhere else. */
@@ -99,7 +104,54 @@ export class SmsService {
       return;
     }
 
-    await this.sendViaEskiz(settings, phone_number.replace(/^\+/, ''), message);
+    const cleanPhone = phone_number.replace(/^\+/, '');
+
+    if (settings.driver === 'devsms') {
+      await this.sendViaDevSms(settings, cleanPhone, message);
+      return;
+    }
+
+    await this.sendViaEskiz(settings, cleanPhone, message);
+  }
+
+  private async sendViaDevSms(
+    settings: SmsSettingsEntity,
+    mobile_phone: string,
+    message: string,
+  ): Promise<void> {
+    if (!settings.devsms_token_encrypted) {
+      throw new Error('DevSMS API tokeni SMS sozlamalarida kiritilmagan');
+    }
+
+    const token = decryptSecret(settings.devsms_token_encrypted);
+    const from = settings.devsms_from || '4546';
+
+    const response = await fetch(`${DEVSMS_API}/send_sms.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        phone: mobile_phone,
+        message,
+        from,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`DevSMS server xatosi (${response.status}): ${await response.text()}`);
+    }
+
+    const payload = (await response.json()) as {
+      success?: boolean;
+      message?: string;
+      error?: string;
+    };
+
+    if (payload.success === false) {
+      throw new Error(payload.error || payload.message || 'DevSMS orqali SMS yuborib bolmadi');
+    }
   }
 
   private async sendViaEskiz(

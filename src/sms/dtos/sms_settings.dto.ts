@@ -31,6 +31,12 @@ export class SmsSettingsDto {
   @ApiProperty({ example: '4546' })
   eskiz_from: string;
 
+  @ApiProperty({ description: 'DevSMS API tokeni saqlanganmi' })
+  has_devsms_token: boolean;
+
+  @ApiProperty({ example: '4546' })
+  devsms_from: string;
+
   @ApiProperty({ example: 'EduMS: tasdiqlash kodi {code}' })
   template: string;
 
@@ -77,6 +83,20 @@ export class UpdateSmsSettingsDto {
   @IsNotEmpty()
   @MaxLength(20)
   eskiz_from?: string;
+
+  @ApiPropertyOptional({
+    description: 'Yuborilmasa yoki bosh bolsa — eski DevSMS token saqlanib qoladi',
+  })
+  @IsOptional()
+  @IsString()
+  devsms_token?: string;
+
+  @ApiPropertyOptional({ example: '4546' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(20)
+  devsms_from?: string;
 
   @ApiPropertyOptional({ example: 'EduMS: tasdiqlash kodi {code}' })
   @IsOptional()
