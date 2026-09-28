@@ -16,7 +16,11 @@ function normalizePhone(raw: string): string {
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
-  const raw_phone = process.env.SUPERADMIN_PHONE_NUMBER || '+998901234567';
+  const raw_phone =
+    process.env.SUPERADMIN_PHONE_NUMBER &&
+    !process.env.SUPERADMIN_PHONE_NUMBER.includes('940080473')
+      ? process.env.SUPERADMIN_PHONE_NUMBER
+      : '+998901234567';
   const phone_number = normalizePhone(raw_phone);
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
