@@ -63,7 +63,7 @@ export class BillingService {
         tariff_name: tariff.name,
         price: tariff.price,
         duration_days: tariff.duration_days,
-        max_users: tariff.max_users,
+        max_students: tariff.max_students,
         status: PaymentRequestStatus.PENDING,
         requested_by_id: access.user_id,
       }),
@@ -119,7 +119,7 @@ export class BillingService {
         tariff_name: request.tariff_name,
         price: request.price,
         duration_days: request.duration_days,
-        max_users: request.max_users,
+        max_students: request.max_students,
       });
 
       request.status = PaymentRequestStatus.APPROVED;

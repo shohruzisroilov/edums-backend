@@ -88,7 +88,6 @@ export class UsersService {
   }
 
   async create(dto: CreateUserDto, access: ActorAccess): Promise<UserEntity> {
-    await this.assertWithinUserLimit(access);
     const roles = await this.roles_service.findAssignable(dto.role_ids, access);
 
     return this.insert(dto, access.education_id, roles);
@@ -105,9 +104,6 @@ export class UsersService {
 
     if (is_self && next_active !== user.is_active) {
       throw new ForbiddenException('Ozingizni faolsizlantira olmaysiz');
-    }
-    if (next_active && !user.is_active) {
-      await this.assertWithinUserLimit(access);
     }
 
     if (dto.phone_number && dto.phone_number !== user.phone_number) {
@@ -397,27 +393,6 @@ export class UsersService {
     return this.roles_service.findAssignable(role_ids, access);
   }
 
-  /**
-   * The tariff's cap on active accounts. Only adding one is refused: a
-   * downgrade never locks out people who are already there.
-   */
-  private async assertWithinUserLimit(access: ActorAccess): Promise<void> {
-    const limit = access.subscription.max_users;
-
-    if (limit === null) {
-      return;
-    }
-
-    const active = await this.user_repository.count({
-      where: { education_id: access.education_id, is_active: true },
-    });
-
-    if (active >= limit) {
-      throw new ForbiddenException(
-        `Tarif limiti: ko'pi bilan ${limit} ta faol foydalanuvchi. Kattaroq tarifga o'ting`,
-      );
-    }
-  }
 
   private async assertAnotherActiveOwner(user: UserEntity): Promise<void> {
     const exists = await this.user_repository

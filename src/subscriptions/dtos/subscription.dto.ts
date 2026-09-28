@@ -22,9 +22,16 @@ export class SubscriptionStatusDto {
   days_left: number;
 
   @ApiProperty({
-    example: 10,
+    example: 100,
     nullable: true,
-    description: 'Hozirgi davrdagi limit; null — cheksiz',
+    description: "Hozirgi davrdagi o'quvchilar limiti; null — cheksiz",
+  })
+  max_students: number | null;
+
+  @ApiProperty({
+    example: null,
+    nullable: true,
+    description: 'Eski maydon (foydalanuvchilar soni endi cheksiz)',
   })
   max_users: number | null;
 }

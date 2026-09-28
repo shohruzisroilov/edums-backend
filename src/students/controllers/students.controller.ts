@@ -105,7 +105,7 @@ export class StudentsController {
   @ApiDataResponse(StudentResponseDto, { status: 201 })
   @ApiErrorResponses([400, 'Validatsiya xatosi, telefon yoq yoki filial yaroqsiz'])
   async create(@Body() dto: CreateStudentDto, @CurrentAccess() access: ActorAccess) {
-    const student = await this.students_service.create(dto, access.education_id);
+    const student = await this.students_service.create(dto, access);
     await this.audit_service.record(
       { access },
       { action: 'student.create', entity_id: student.id, summary: personName(student) },
@@ -127,7 +127,7 @@ export class StudentsController {
     @Body() dto: UpdateStudentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    const student = await this.students_service.update(id, dto, access.education_id);
+    const student = await this.students_service.update(id, dto, access);
     await this.audit_service.record(
       { access },
       {
