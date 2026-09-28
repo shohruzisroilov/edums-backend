@@ -4,6 +4,7 @@ import {
   Logger,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import type { SmsCodePurpose } from '../../auth/entities/sms_code.entity';
 import { isProduction } from '../../config/env.config';
 import { SmsSettingsEntity } from '../entities/sms_settings.entity';
 import { decryptSecret } from '../utils/secret_box';
@@ -21,7 +22,6 @@ const TEST_CODE = '1234';
  */
 export const TEST_PHONE_NUMBER = '+998000000000';
 export const TEST_PHONE_CODE = '0000';
-
 
 /**
  * Sends SMS through DevSMS.uz, Eskiz.uz, or — in console mode — only writes the message
@@ -51,10 +51,16 @@ export class SmsService {
   }
 
   /** `phone_number` in the +998XXXXXXXXX form used everywhere else. */
-  async sendCode(phone_number: string, code: string): Promise<void> {
+  async sendCode(phone_number: string, code: string, purpose?: SmsCodePurpose): Promise<void> {
     const settings = await this.settings_service.get();
 
     try {
+      if (settings.driver === 'devsms') {
+        const templateType = purpose === 'password_reset' ? 2 : purpose === 'register' ? 3 : 1;
+        await this.sendDevSmsUniversalOtp(settings, phone_number, code, templateType);
+        return;
+      }
+
       await this.deliver(settings, phone_number, settings.template.replace('{code}', code));
     } catch (error) {
       this.logger.error(
@@ -81,7 +87,11 @@ export class SmsService {
     const settings = await this.settings_service.get();
 
     try {
-      await this.deliver(settings, phone_number, settings.template.replace('{code}', TEST_CODE));
+      if (settings.driver === 'devsms') {
+        await this.sendDevSmsUniversalOtp(settings, phone_number, TEST_CODE, 1);
+      } else {
+        await this.deliver(settings, phone_number, settings.template.replace('{code}', TEST_CODE));
+      }
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : String(error));
     }
@@ -112,6 +122,49 @@ export class SmsService {
     }
 
     await this.sendViaEskiz(settings, cleanPhone, message);
+  }
+
+  private async sendDevSmsUniversalOtp(
+    settings: SmsSettingsEntity,
+    phone_number: string,
+    otp_code: string,
+    template_type: number = 1,
+  ): Promise<void> {
+    if (!settings.devsms_token_encrypted) {
+      throw new Error('DevSMS API tokeni SMS sozlamalarida kiritilmagan');
+    }
+
+    const token = decryptSecret(settings.devsms_token_encrypted);
+    const cleanPhone = phone_number.replace(/^\+/, '');
+
+    const response = await fetch(`${DEVSMS_API}/send_sms.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        phone: cleanPhone,
+        type: 'universal_otp',
+        template_type,
+        service_name: 'EduMS',
+        otp_code,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`DevSMS server xatosi (${response.status}): ${await response.text()}`);
+    }
+
+    const payload = (await response.json()) as {
+      success?: boolean;
+      message?: string;
+      error?: string;
+    };
+
+    if (payload.success === false) {
+      throw new Error(payload.error || payload.message || 'DevSMS orqali OTP SMS yuborib bolmadi');
+    }
   }
 
   private async sendViaDevSms(
