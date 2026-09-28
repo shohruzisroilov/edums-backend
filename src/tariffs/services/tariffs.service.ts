@@ -23,28 +23,28 @@ export class TariffsService implements OnApplicationBootstrap {
       await this.tariff_repository.save([
         this.tariff_repository.create({
           name: "Boshlang'ich",
-          description: "Kichik o'quv markazlari uchun: 500 tagacha sig'im",
+          description: "Kichik o'quv markazlari uchun: 100 tagacha o'quvchi",
           price: 190000,
           duration_days: 30,
-          max_users: 500,
+          max_students: 100,
           is_active: true,
           sort_order: 1,
         }),
         this.tariff_repository.create({
           name: 'Standart',
-          description: "O'rta hajmdagi o'quv markazlari uchun: 1 000 tagacha sig'im",
+          description: "O'rta hajmdagi o'quv markazlari uchun: 300 tagacha o'quvchi",
           price: 390000,
           duration_days: 30,
-          max_users: 1000,
+          max_students: 300,
           is_active: true,
           sort_order: 2,
         }),
         this.tariff_repository.create({
           name: 'Pro',
-          description: "Yirik va ko'p filialli markazlar uchun: cheksiz foydalanuvchi va filiallar",
+          description: "Yirik va ko'p filialli markazlar uchun: cheksiz o'quvchilar va filiallar",
           price: 690000,
           duration_days: 30,
-          max_users: null,
+          max_students: null,
           is_active: true,
           sort_order: 3,
         }),
@@ -93,7 +93,7 @@ export class TariffsService implements OnApplicationBootstrap {
       this.tariff_repository.create({
         ...dto,
         description: dto.description ?? null,
-        max_users: dto.max_users ?? null,
+        max_students: dto.max_students ?? dto.max_users ?? null,
       }),
     );
   }
@@ -105,7 +105,14 @@ export class TariffsService implements OnApplicationBootstrap {
       await this.assertNameIsFree(dto.name, id);
     }
 
-    Object.assign(tariff, dto);
+    Object.assign(tariff, {
+      ...dto,
+      ...(dto.max_students !== undefined
+        ? { max_students: dto.max_students }
+        : dto.max_users !== undefined
+          ? { max_students: dto.max_users }
+          : {}),
+    });
 
     return this.tariff_repository.save(tariff);
   }

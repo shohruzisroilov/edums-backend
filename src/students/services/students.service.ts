@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { ActorAccess } from '../../common/types/auth.types';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { studentBalances } from '../../payments/services/balances.service';
 import {
@@ -128,14 +130,19 @@ export class StudentsService {
   /** `manager` lets a lead's conversion create the student in its own transaction. */
   async create(
     dto: CreateStudentDto,
-    education_id: string,
+    access: ActorAccess,
     manager?: EntityManager,
   ): Promise<StudentEntity> {
-    await this.branches_service.findUsable(dto.branch_id, education_id);
+    const targetStatus = dto.status ?? StudentStatus.ACTIVE;
+    if (targetStatus === StudentStatus.ACTIVE) {
+      await this.assertWithinStudentLimit(access, manager);
+    }
+
+    await this.branches_service.findUsable(dto.branch_id, access.education_id);
 
     const repository = manager?.getRepository(StudentEntity) ?? this.student_repository;
     const student = repository.create({
-      education_id,
+      education_id: access.education_id,
       branch_id: dto.branch_id,
       first_name: dto.first_name,
       last_name: dto.last_name,
@@ -144,7 +151,7 @@ export class StudentsService {
       parent_phone: dto.parent_phone ?? null,
       birth_date: dto.birth_date ?? null,
       note: dto.note ?? null,
-      status: dto.status ?? StudentStatus.ACTIVE,
+      status: targetStatus,
     });
 
     assertReachable(student);
@@ -155,12 +162,16 @@ export class StudentsService {
   async update(
     id: string,
     dto: UpdateStudentDto,
-    education_id: string,
+    access: ActorAccess,
   ): Promise<StudentResponseDto> {
-    const student = await this.findEntity(id, education_id);
+    const student = await this.findEntity(id, access.education_id);
+
+    if (dto.status === StudentStatus.ACTIVE && student.status !== StudentStatus.ACTIVE) {
+      await this.assertWithinStudentLimit(access);
+    }
 
     if (dto.branch_id !== undefined && dto.branch_id !== student.branch_id) {
-      await this.branches_service.findUsable(dto.branch_id, education_id);
+      await this.branches_service.findUsable(dto.branch_id, access.education_id);
     }
 
     if (dto.branch_id !== undefined) student.branch_id = dto.branch_id;
@@ -188,7 +199,33 @@ export class StudentsService {
       status: student.status,
     });
 
-    return this.findOne(id, education_id);
+    return this.findOne(id, access.education_id);
+  }
+
+  /**
+   * The tariff's cap on active students. Only adding or reactivating one is refused:
+   * an existing student is never locked out.
+   */
+  private async assertWithinStudentLimit(
+    access: ActorAccess,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const limit = access.subscription.max_students;
+
+    if (limit === null || limit === undefined) {
+      return;
+    }
+
+    const repository = manager?.getRepository(StudentEntity) ?? this.student_repository;
+    const active = await repository.count({
+      where: { education_id: access.education_id, status: StudentStatus.ACTIVE },
+    });
+
+    if (active >= limit) {
+      throw new ForbiddenException(
+        `Tarif limiti: ko'pi bilan ${limit} ta faol o'quvchi. Kattaroq tarifga o'ting`,
+      );
+    }
   }
 
   /** A student with any history is refused by the database; archive them instead. */

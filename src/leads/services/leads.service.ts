@@ -171,7 +171,7 @@ export class LeadsService {
           parent_phone: dto.parent_phone ?? null,
           note: lead.note,
         },
-        access.education_id,
+        access,
         manager,
       );
 

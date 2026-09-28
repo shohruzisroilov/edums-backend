@@ -40,9 +40,9 @@ export class TariffEntity {
   @Column({ type: 'int' })
   duration_days: number;
 
-  @ApiProperty({ example: 10, nullable: true, description: 'null — cheksiz' })
-  @Column({ type: 'int', nullable: true })
-  max_users: number | null;
+  @ApiProperty({ example: 100, nullable: true, description: 'null — cheksiz' })
+  @Column({ name: 'max_students', type: 'int', nullable: true })
+  max_students: number | null;
 
   @ApiProperty({ description: 'Nofaol tarif landing va tanlash sahifasida korinmaydi' })
   @Column({ type: 'boolean', default: true })

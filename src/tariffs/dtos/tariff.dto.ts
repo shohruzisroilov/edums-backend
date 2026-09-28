@@ -35,10 +35,15 @@ export class CreateTariffDto {
   @Max(3650)
   duration_days: number;
 
-  @ApiPropertyOptional({ example: 10, nullable: true, description: 'null — cheksiz' })
+  @ApiPropertyOptional({ example: 100, nullable: true, description: 'null — cheksiz' })
   @IsOptional()
   @IsInt()
   @Min(1)
+  max_students?: number | null;
+
+  @ApiPropertyOptional({ example: null, nullable: true })
+  @IsOptional()
+  @IsInt()
   max_users?: number | null;
 
   @ApiPropertyOptional({ default: true })

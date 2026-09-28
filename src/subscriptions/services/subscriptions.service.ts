@@ -13,7 +13,7 @@ export interface PaidTerms {
   tariff_name: string;
   price: number;
   duration_days: number;
-  max_users: number | null;
+  max_students: number | null;
 }
 
 @Injectable()
@@ -41,7 +41,7 @@ export class SubscriptionsService {
         tariff_id: null,
         tariff_name: null,
         price: 0,
-        max_users: null,
+        max_students: null,
         starts_at,
         ends_at: new Date(starts_at.getTime() + trial_days * DAY_MS),
       }),
@@ -74,7 +74,7 @@ export class SubscriptionsService {
         tariff_id: terms.tariff_id,
         tariff_name: terms.tariff_name,
         price: terms.price,
-        max_users: terms.max_users,
+        max_students: terms.max_students,
         starts_at,
         ends_at: new Date(starts_at.getTime() + terms.duration_days * DAY_MS),
       }),
@@ -139,6 +139,7 @@ function toStatus(upcoming: SubscriptionEntity[], now: Date): SubscriptionStatus
       tariff_name: null,
       ends_at: null,
       days_left: 0,
+      max_students: null,
       max_users: null,
     };
   }
@@ -154,9 +155,9 @@ function toStatus(upcoming: SubscriptionEntity[], now: Date): SubscriptionStatus
       // Center was on trial but has purchased a paid plan: paid terms apply immediately
       effective = latestPaid;
     } else if (
-      // Center upgraded to unlimited or a higher user cap
-      latestPaid.max_users === null ||
-      (current.max_users !== null && latestPaid.max_users > current.max_users)
+      // Center upgraded to unlimited or a higher student cap
+      latestPaid.max_students === null ||
+      (current.max_students !== null && latestPaid.max_students > current.max_students)
     ) {
       effective = latestPaid;
     }
@@ -168,6 +169,7 @@ function toStatus(upcoming: SubscriptionEntity[], now: Date): SubscriptionStatus
     tariff_name: effective.tariff_name,
     ends_at: last.ends_at,
     days_left: Math.ceil((last.ends_at.getTime() - now.getTime()) / DAY_MS),
-    max_users: effective.max_users,
+    max_students: effective.max_students,
+    max_users: null,
   };
 }
