@@ -143,12 +143,31 @@ function toStatus(upcoming: SubscriptionEntity[], now: Date): SubscriptionStatus
     };
   }
 
+  // If a paid subscription has been purchased/queued, its terms take precedence
+  // over a free trial immediately, and any upgrade applies right away.
+  const paidPeriods = upcoming.filter((period) => period.kind === SubscriptionKind.PAID);
+  const latestPaid = paidPeriods[paidPeriods.length - 1] ?? null;
+
+  let effective = current;
+  if (latestPaid) {
+    if (current.kind === SubscriptionKind.TRIAL) {
+      // Center was on trial but has purchased a paid plan: paid terms apply immediately
+      effective = latestPaid;
+    } else if (
+      // Center upgraded to unlimited or a higher user cap
+      latestPaid.max_users === null ||
+      (current.max_users !== null && latestPaid.max_users > current.max_users)
+    ) {
+      effective = latestPaid;
+    }
+  }
+
   return {
     active: true,
-    kind: current.kind,
-    tariff_name: current.tariff_name,
+    kind: effective.kind,
+    tariff_name: effective.tariff_name,
     ends_at: last.ends_at,
     days_left: Math.ceil((last.ends_at.getTime() - now.getTime()) / DAY_MS),
-    max_users: current.max_users,
+    max_users: effective.max_users,
   };
 }
