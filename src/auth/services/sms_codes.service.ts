@@ -47,7 +47,7 @@ export class SmsCodesService {
     );
 
     if (!fixed_code) {
-      await this.sms_service.sendCode(phone_number, code);
+      await this.sms_service.sendCode(phone_number, code, purpose);
     }
 
     return {
