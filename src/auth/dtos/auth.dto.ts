@@ -8,7 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { PHONE_NUMBER_REGEX, UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
+import { UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
 import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 
 export class LoginDto {
