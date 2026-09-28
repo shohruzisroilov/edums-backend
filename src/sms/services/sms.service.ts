@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import type { SmsCodePurpose } from '../../auth/entities/sms_code.entity';
+import { isUzbekMobile } from '../../common/constants';
 import { isProduction } from '../../config/env.config';
 import { SmsSettingsEntity } from '../entities/sms_settings.entity';
 import { decryptSecret } from '../utils/secret_box';
@@ -52,6 +53,10 @@ export class SmsService {
 
   /** `phone_number` in the +998XXXXXXXXX form used everywhere else. */
   async sendCode(phone_number: string, code: string, purpose?: SmsCodePurpose): Promise<void> {
+    if (!isUzbekMobile(phone_number)) {
+      throw new BadRequestException("SMS faqat O'zbekiston mobil raqamlariga yuborilishi mumkin");
+    }
+
     const settings = await this.settings_service.get();
 
     try {
@@ -104,6 +109,10 @@ export class SmsService {
     phone_number: string,
     message: string,
   ): Promise<void> {
+    if (!isUzbekMobile(phone_number)) {
+      throw new BadRequestException("SMS faqat O'zbekiston mobil raqamlariga yuborilishi mumkin");
+    }
+
     if (settings.driver === 'console') {
       // Refused here too, not only on save: the row starts in console mode
       // and may still be in it when the server is switched to production.

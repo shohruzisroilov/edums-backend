@@ -23,10 +23,10 @@ export class PasswordResetService {
     private readonly auth_service: AuthService,
   ) {}
 
-  async sendCode(phone_number: string): Promise<SendCodeResponseDto> {
+  async sendCode(phone_number: string, ip?: string): Promise<SendCodeResponseDto> {
     await this.findResettable(phone_number);
 
-    return this.sms_codes_service.send(phone_number, 'password_reset');
+    return this.sms_codes_service.send(phone_number, 'password_reset', ip);
   }
 
   /**

@@ -41,10 +41,10 @@ export class RegistrationService {
     private readonly auth_service: AuthService,
   ) {}
 
-  async sendCode(phone_number: string): Promise<SendCodeResponseDto> {
+  async sendCode(phone_number: string, ip?: string): Promise<SendCodeResponseDto> {
     await this.assertPhoneIsFree(phone_number);
 
-    return this.sms_codes_service.send(phone_number, 'register');
+    return this.sms_codes_service.send(phone_number, 'register', ip);
   }
 
   async register(dto: RegisterDto): Promise<LoginResponseDto> {

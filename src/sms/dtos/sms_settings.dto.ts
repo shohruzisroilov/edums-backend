@@ -11,7 +11,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { PHONE_NUMBER_REGEX } from '../../common/constants';
+import { PHONE_NUMBER_REGEX, UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
 import { SMS_DRIVERS, type SmsDriver } from '../entities/sms_settings.entity';
 
 /** What the super admin sees. The password itself never leaves the server. */
@@ -134,6 +134,8 @@ export class UpdateSmsSettingsDto {
 
 export class SendTestSmsDto {
   @ApiProperty({ example: '+998901234567' })
-  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  @Matches(UZBEK_MOBILE_PHONE_REGEX, {
+    message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
+  })
   phone_number: string;
 }

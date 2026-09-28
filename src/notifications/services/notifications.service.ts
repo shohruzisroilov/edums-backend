@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, LessThan, Repository } from 'typeorm';
+import { isUzbekMobile } from '../../common/constants';
 import { businessDate, businessHour, businessMonth } from '../../common/utils/dates';
 import { personName } from '../../common/utils/names';
 import { EducationSettingsService } from '../../education_settings/services/education_settings.service';
@@ -94,7 +95,7 @@ export class NotificationsService {
     let sent = 0;
     for (const student of students) {
       const phone_number = student.parent_phone ?? student.phone_number;
-      if (!phone_number) continue;
+      if (!phone_number || !isUzbekMobile(phone_number)) continue;
 
       const delivered = await this.send({
         education_id,
@@ -137,7 +138,14 @@ export class NotificationsService {
     let sent = 0;
     for (const education of educations) {
       const status = statuses.get(education.id);
-      if (!status?.active || !SUBSCRIPTION_REMINDER_DAYS.includes(status.days_left)) continue;
+      if (
+        !status?.active ||
+        !SUBSCRIPTION_REMINDER_DAYS.includes(status.days_left) ||
+        !education.phone_number ||
+        !isUzbekMobile(education.phone_number)
+      ) {
+        continue;
+      }
 
       const delivered = await this.send({
         education_id: education.id,
@@ -182,7 +190,7 @@ export class NotificationsService {
     for (const education of educations) {
       for (const debtor of await this.balances_service.allDebtors(education.id)) {
         const phone_number = debtor.student.parent_phone ?? debtor.student.phone_number;
-        if (!phone_number) continue;
+        if (!phone_number || !isUzbekMobile(phone_number)) continue;
 
         const delivered = await this.send({
           education_id: education.id,

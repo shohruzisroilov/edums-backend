@@ -6,10 +6,32 @@
 export const BEARER_AUTH_NAME = 'bearer';
 
 /**
- * Uzbek mobile format. Lives here rather than in a feature DTO because every
- * module that stores a phone number validates against it.
+ * Uzbek phone format (+998 followed by 9 digits).
  */
 export const PHONE_NUMBER_REGEX = /^\+998\d{9}$/;
+
+/**
+ * Valid Uzbek mobile phone numbers capable of receiving SMS messages:
+ * Prefixes:
+ * - 20 (OQ)
+ * - 33 (Humans)
+ * - 50, 55 (Ucell)
+ * - 77 (Uzmobile)
+ * - 88 (Mobiuz)
+ * - 90, 91 (Beeline)
+ * - 93, 94 (Ucell)
+ * - 95 (Uzmobile)
+ * - 97 (Mobiuz)
+ * - 98 (Perfectum)
+ * - 99 (Uzmobile)
+ * - 000000000 (Internal test number +998000000000)
+ */
+export const UZBEK_MOBILE_PHONE_REGEX =
+  /^\+998(000000000|(?:20|33|50|55|77|88|90|91|93|94|95|97|98|99)\d{7})$/;
+
+export function isUzbekMobile(phone_number: string): boolean {
+  return UZBEK_MOBILE_PHONE_REGEX.test(phone_number);
+}
 
 /** A calendar date as the API speaks it: YYYY-MM-DD, no time zone involved. */
 export const DATE_REGEX = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
