@@ -11,7 +11,7 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
-import { PHONE_NUMBER_REGEX, UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
+import { UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
 import { SMS_DRIVERS, type SmsDriver } from '../entities/sms_settings.entity';
 
 /** What the super admin sees. The password itself never leaves the server. */
