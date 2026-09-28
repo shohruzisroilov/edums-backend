@@ -191,7 +191,7 @@ export class SmsService {
         phone: cleanPhone,
         type: 'universal_otp',
         template_type,
-        service_name: 'EduMS',
+        service_name: 'EDUMS',
         otp_code,
       }),
     });

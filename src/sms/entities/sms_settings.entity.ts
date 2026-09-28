@@ -12,7 +12,7 @@ export const SMS_SETTINGS_ID = 1;
  * template approved in the Eskiz cabinet, or Eskiz refuses to send it.
  */
 export const DEFAULT_SUBSCRIPTION_TEMPLATE =
-  'EduMS: {education} obunasi {days} kundan keyin tugaydi. Davom etish uchun tarif tanlang.';
+  'EDUMS: {education} obunasi {days} kundan keyin tugaydi. Davom etish uchun tarif tanlang.';
 export const DEFAULT_DEBT_TEMPLATE =
   "{education}: {student} {group} guruhi bo'yicha {amount} so'm qarzdor. Iltimos, to'lovni amalga oshiring.";
 export const DEFAULT_ABSENCE_TEMPLATE =
