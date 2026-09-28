@@ -6,15 +6,18 @@ import {
   OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { MoreThan, Not, Repository } from 'typeorm';
 import { TariffEntity } from '../entities/tariff.entity';
 import { CreateTariffDto, UpdateTariffDto } from '../dtos/tariff.dto';
+import { SubscriptionEntity } from '../../subscriptions/entities/subscription.entity';
 
 @Injectable()
 export class TariffsService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(TariffEntity)
     private readonly tariff_repository: Repository<TariffEntity>,
+    @InjectRepository(SubscriptionEntity)
+    private readonly subscription_repository: Repository<SubscriptionEntity>,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -105,16 +108,33 @@ export class TariffsService implements OnApplicationBootstrap {
       await this.assertNameIsFree(dto.name, id);
     }
 
+    const newMaxStudents =
+      dto.max_students !== undefined
+        ? dto.max_students
+        : dto.max_users !== undefined
+          ? dto.max_users
+          : undefined;
+
     Object.assign(tariff, {
       ...dto,
-      ...(dto.max_students !== undefined
-        ? { max_students: dto.max_students }
-        : dto.max_users !== undefined
-          ? { max_students: dto.max_users }
-          : {}),
+      ...(newMaxStudents !== undefined ? { max_students: newMaxStudents } : {}),
     });
 
-    return this.tariff_repository.save(tariff);
+    const saved = await this.tariff_repository.save(tariff);
+
+    // Sync max_students to all active subscriptions tied to this tariff
+    // so the new limit applies immediately, not only to future purchases.
+    if (newMaxStudents !== undefined) {
+      await this.subscription_repository.update(
+        { tariff_id: id, ends_at: MoreThan(new Date()) },
+        {
+          max_students: newMaxStudents ?? null,
+          tariff_name: saved.name,
+        },
+      );
+    }
+
+    return saved;
   }
 
   /**
