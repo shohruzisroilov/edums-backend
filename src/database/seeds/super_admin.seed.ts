@@ -4,50 +4,28 @@ import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity'
 
 const SALT_ROUNDS = 10;
 
-function normalizePhone(raw: string): string {
-  const cleaned = raw.trim();
-  if (cleaned.startsWith('+')) return cleaned;
-  const digits = cleaned.replace(/\D/g, '');
-  if (digits.length === 9) return `+998${digits}`;
-  if (digits.length === 12 && digits.startsWith('998')) return `+${digits}`;
-  return `+${digits}`;
-}
-
 export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
-  const raw_phone =
-    process.env.SUPERADMIN_PHONE_NUMBER &&
-    !process.env.SUPERADMIN_PHONE_NUMBER.includes('940080473')
-      ? process.env.SUPERADMIN_PHONE_NUMBER
-      : '+998901234567';
-  const phone_number = normalizePhone(raw_phone);
+  const phone_number = '+998901234567';
   const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
 
-  const all_admins = await super_admin_repository.find();
+  // +998940080473 va boshqa barcha eski super adminlarni tozalash
+  const other_admins = await super_admin_repository
+    .createQueryBuilder('admin')
+    .where('admin.phone_number != :phone_number', { phone_number })
+    .getMany();
 
-  // Clean up any other old super admin records from super_admins table
-  const other_admins = all_admins.filter(
-    (a) =>
-      a.phone_number !== phone_number &&
-      a.phone_number !== raw_phone &&
-      !a.phone_number.endsWith(raw_phone.replace(/\D/g, '')),
-  );
   if (other_admins.length > 0) {
     await super_admin_repository.remove(other_admins);
     console.log(`Cleaned up ${other_admins.length} old super admin account(s).`);
   }
 
-  const existing = all_admins.find(
-    (a) =>
-      a.phone_number === phone_number ||
-      a.phone_number === raw_phone ||
-      a.phone_number.endsWith(raw_phone.replace(/\D/g, '')),
-  );
+  const existing = await super_admin_repository.findOneBy({ phone_number });
+  const hashedPassword = await bcrypt.hash(password, SALT_ROUNDS);
 
   if (existing) {
-    existing.phone_number = phone_number;
-    existing.password = await bcrypt.hash(password, SALT_ROUNDS);
+    existing.password = hashedPassword;
     existing.is_active = true;
     await super_admin_repository.save(existing);
     console.log(`Super admin updated with phone: ${phone_number}`);
@@ -57,7 +35,7 @@ export async function seed_super_admin(data_source: DataSource): Promise<void> {
   await super_admin_repository.save(
     super_admin_repository.create({
       phone_number,
-      password: await bcrypt.hash(password, SALT_ROUNDS),
+      password: hashedPassword,
       is_active: true,
     }),
   );
