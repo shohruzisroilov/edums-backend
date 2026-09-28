@@ -1,5 +1,5 @@
 /*
- * EduMS — markaz saytiga qo'yiladigan lid formasi.
+ * EDUMS — markaz saytiga qo'yiladigan lid formasi.
  *
  *   <script src="https://<backend>/api/public/lead-form.js" data-key="<kalit>" async></script>
  *
@@ -111,7 +111,7 @@
   var target = script.getAttribute('data-target');
 
   function warn(message) {
-    if (window.console) console.warn('[EduMS lead form] ' + message);
+    if (window.console) console.warn('[EDUMS lead form] ' + message);
   }
 
   function el(tag, attrs, children) {

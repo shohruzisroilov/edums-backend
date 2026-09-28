@@ -10,7 +10,7 @@ import {
 } from '../entities/sms_settings.entity';
 import { encryptSecret } from '../utils/secret_box';
 
-const DEFAULT_TEMPLATE = 'EduMS: tasdiqlash kodi {code}';
+const DEFAULT_TEMPLATE = 'EDUMS: tasdiqlash kodi {code}';
 
 @Injectable()
 export class SmsSettingsService {

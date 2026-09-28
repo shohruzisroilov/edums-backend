@@ -37,7 +37,7 @@ export class SmsSettingsDto {
   @ApiProperty({ example: '4546' })
   devsms_from: string;
 
-  @ApiProperty({ example: 'EduMS: tasdiqlash kodi {code}' })
+  @ApiProperty({ example: 'EDUMS: tasdiqlash kodi {code}' })
   template: string;
 
   @ApiProperty({ description: 'Avtomatik xabarlar (eslatmalar, kelmaganlik) yoqilganmi' })
@@ -98,7 +98,7 @@ export class UpdateSmsSettingsDto {
   @MaxLength(20)
   devsms_from?: string;
 
-  @ApiPropertyOptional({ example: 'EduMS: tasdiqlash kodi {code}' })
+  @ApiPropertyOptional({ example: 'EDUMS: tasdiqlash kodi {code}' })
   @IsOptional()
   @IsString()
   @Contains('{code}', { message: 'template must contain {code}' })
