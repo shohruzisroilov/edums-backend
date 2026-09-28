@@ -57,7 +57,7 @@ export class SmsService {
     try {
       if (settings.driver === 'devsms') {
         const templateType = purpose === 'password_reset' ? 2 : purpose === 'register' ? 3 : 1;
-        await this.sendDevSmsUniversalOtp(settings, phone_number, code, templateType);
+        await this.sendDevSmsOtp(settings, phone_number, code, templateType);
         return;
       }
 
@@ -88,7 +88,7 @@ export class SmsService {
 
     try {
       if (settings.driver === 'devsms') {
-        await this.sendDevSmsUniversalOtp(settings, phone_number, TEST_CODE, 1);
+        await this.sendDevSmsOtp(settings, phone_number, TEST_CODE, 1);
       } else {
         await this.deliver(settings, phone_number, settings.template.replace('{code}', TEST_CODE));
       }
@@ -122,6 +122,50 @@ export class SmsService {
     }
 
     await this.sendViaEskiz(settings, cleanPhone, message);
+  }
+
+  private async sendDevSmsOtp(
+    settings: SmsSettingsEntity,
+    phone_number: string,
+    code: string,
+    template_type: number = 1,
+  ): Promise<void> {
+    if (!settings.devsms_token_encrypted) {
+      throw new Error('DevSMS API tokeni SMS sozlamalarida kiritilmagan');
+    }
+
+    const token = decryptSecret(settings.devsms_token_encrypted);
+    const cleanPhone = phone_number.replace(/^\+/, '');
+    const cleanMessage = settings.template.replace('{code}', code);
+
+    // 1-urinish: Agar foydalanuvchi DevSMS Sender (mobil ilova) ulagan bo'lsa,
+    // toza matn bilan ("MyService tizimi:"siz) telefondan shablonsiz yuboriladi.
+    try {
+      const deviceRes = await fetch(`${DEVSMS_API}/send_sms.php`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          phone: cleanPhone,
+          type: 'device',
+          message: cleanMessage,
+        }),
+      });
+
+      if (deviceRes.ok) {
+        const payload = (await deviceRes.json()) as { success?: boolean };
+        if (payload.success) {
+          return;
+        }
+      }
+    } catch {
+      // Telefon ulanmagan bo'lsa yoki xato bersa, universal OTP ga o'tiladi
+    }
+
+    // 2-urinish: Agar telefon ulanmagan bo'lsa, zaxiradagi universal OTP orqali jo'natiladi
+    await this.sendDevSmsUniversalOtp(settings, phone_number, code, template_type);
   }
 
   private async sendDevSmsUniversalOtp(
@@ -178,6 +222,31 @@ export class SmsService {
 
     const token = decryptSecret(settings.devsms_token_encrypted);
     const from = settings.devsms_from || '4546';
+
+    // Avval bog'langan telefon orqali shablonsiz yuborishga harakat qilamiz
+    try {
+      const deviceRes = await fetch(`${DEVSMS_API}/send_sms.php`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          phone: mobile_phone,
+          type: 'device',
+          message,
+        }),
+      });
+
+      if (deviceRes.ok) {
+        const payload = (await deviceRes.json()) as { success?: boolean };
+        if (payload.success) {
+          return;
+        }
+      }
+    } catch {
+      // Davom etish
+    }
 
     const response = await fetch(`${DEVSMS_API}/send_sms.php`, {
       method: 'POST',
