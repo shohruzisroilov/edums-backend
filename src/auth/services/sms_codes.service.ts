@@ -2,6 +2,7 @@ import { BadRequestException, HttpException, HttpStatus, Injectable } from '@nes
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import { IsNull, LessThan, MoreThan, Repository } from 'typeorm';
+import { SlidingWindowLimiter } from '../../common/utils/rate_limiter';
 import { SmsService } from '../../sms/services/sms.service';
 import { SendCodeResponseDto } from '../dtos/auth.dto';
 import { SmsCodeEntity, SmsCodePurpose } from '../entities/sms_code.entity';
@@ -21,41 +22,79 @@ function hashCode(code: string): string {
  */
 @Injectable()
 export class SmsCodesService {
+  /** Max 5 SMS code requests per 10 minutes from a single IP across all phones */
+  private readonly per_ip_short = new SlidingWindowLimiter(5, 10 * 60 * 1000);
+  /** Max 15 SMS code requests per hour from a single IP across all phones */
+  private readonly per_ip_hour = new SlidingWindowLimiter(15, 60 * 60 * 1000);
+  /** Concurrency mutex: simultaneous requests for the same phone cannot race */
+  private readonly in_flight = new Set<string>();
+
   constructor(
     @InjectRepository(SmsCodeEntity)
     private readonly code_repository: Repository<SmsCodeEntity>,
     private readonly sms_service: SmsService,
   ) {}
 
-  async send(phone_number: string, purpose: SmsCodePurpose): Promise<SendCodeResponseDto> {
+  async send(
+    phone_number: string,
+    purpose: SmsCodePurpose,
+    ip?: string,
+  ): Promise<SendCodeResponseDto> {
     // The test number sends no SMS, so there is nothing to throttle.
     const fixed_code = await this.sms_service.fixedCodeFor(phone_number);
 
+    if (this.in_flight.has(phone_number)) {
+      throw new HttpException(
+        'SMS yuborilmoqda, iltimos kuting',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     if (!fixed_code) {
+      if (ip && !this.isLocalIp(ip)) {
+        const short_ok = this.per_ip_short.take(ip);
+        const hour_ok = this.per_ip_hour.take(ip);
+        if (!short_ok || !hour_ok) {
+          throw new HttpException(
+            'Ushbu qurilmadan juda kop SMS sorovi yuborildi — birozdan keyin qayta urinib koring',
+            HttpStatus.TOO_MANY_REQUESTS,
+          );
+        }
+      }
+
       await this.assertNotThrottled(phone_number);
     }
 
-    const code = fixed_code ?? String(randomInt(0, 10_000)).padStart(4, '0');
+    this.in_flight.add(phone_number);
+    try {
+      const code = fixed_code ?? String(randomInt(0, 10_000)).padStart(4, '0');
 
-    await this.code_repository.save(
-      this.code_repository.create({
-        phone_number,
-        purpose,
-        code_hash: hashCode(code),
-        expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000),
-      }),
-    );
+      await this.code_repository.save(
+        this.code_repository.create({
+          phone_number,
+          purpose,
+          code_hash: hashCode(code),
+          expires_at: new Date(Date.now() + CODE_TTL_SECONDS * 1000),
+        }),
+      );
 
-    if (!fixed_code) {
-      await this.sms_service.sendCode(phone_number, code, purpose);
+      if (!fixed_code) {
+        await this.sms_service.sendCode(phone_number, code, purpose);
+      }
+
+      return {
+        success: true,
+        expires_in: CODE_TTL_SECONDS,
+        resend_in: fixed_code ? 0 : RESEND_AFTER_SECONDS,
+        code_length: code.length,
+      };
+    } finally {
+      this.in_flight.delete(phone_number);
     }
+  }
 
-    return {
-      success: true,
-      expires_in: CODE_TTL_SECONDS,
-      resend_in: fixed_code ? 0 : RESEND_AFTER_SECONDS,
-      code_length: code.length,
-    };
+  private isLocalIp(ip: string): boolean {
+    return ip === '127.0.0.1' || ip === '::1' || ip === 'localhost';
   }
 
   /**

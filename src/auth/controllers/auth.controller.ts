@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Ip,
   Patch,
   Post,
   UseGuards,
@@ -73,11 +74,14 @@ export class AuthController {
   @ApiErrorResponses(
     [400, 'Validatsiya xatosi'],
     [409, 'Raqam band'],
-    [429, 'Kod yaqinda yuborilgan'],
+    [429, 'Kod yaqinda yuborilgan yoki so`rovlar ko`payib ketdi'],
     [503, 'SMS yuborib bolmadi'],
   )
-  sendCode(@Body() dto: SendRegistrationCodeDto): Promise<SendCodeResponseDto> {
-    return this.registration_service.sendCode(dto.phone_number);
+  sendCode(
+    @Body() dto: SendRegistrationCodeDto,
+    @Ip() ip: string,
+  ): Promise<SendCodeResponseDto> {
+    return this.registration_service.sendCode(dto.phone_number, ip);
   }
 
   @Post('register')
@@ -108,11 +112,14 @@ export class AuthController {
     [400, 'Validatsiya xatosi'],
     [403, 'Hisob faol emas'],
     [404, 'Bu raqam bilan hisob topilmadi'],
-    [429, 'Kod yaqinda yuborilgan'],
+    [429, 'Kod yaqinda yuborilgan yoki so`rovlar ko`payib ketdi'],
     [503, 'SMS yuborib bolmadi'],
   )
-  sendPasswordResetCode(@Body() dto: SendPasswordResetCodeDto): Promise<SendCodeResponseDto> {
-    return this.password_reset_service.sendCode(dto.phone_number);
+  sendPasswordResetCode(
+    @Body() dto: SendPasswordResetCodeDto,
+    @Ip() ip: string,
+  ): Promise<SendCodeResponseDto> {
+    return this.password_reset_service.sendCode(dto.phone_number, ip);
   }
 
   @Post('password/reset')

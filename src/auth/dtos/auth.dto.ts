@@ -8,7 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { PHONE_NUMBER_REGEX } from '../../common/constants';
+import { PHONE_NUMBER_REGEX, UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
 import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 
 export class LoginDto {
@@ -136,7 +136,9 @@ export class ChangeOwnPasswordDto {
 
 export class SendRegistrationCodeDto {
   @ApiProperty({ example: '+998901234568' })
-  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  @Matches(UZBEK_MOBILE_PHONE_REGEX, {
+    message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
+  })
   phone_number: string;
 }
 
@@ -159,13 +161,17 @@ export class SendCodeResponseDto {
 
 export class SendPasswordResetCodeDto {
   @ApiProperty({ example: '+998901234568', description: 'Login telefoni' })
-  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  @Matches(UZBEK_MOBILE_PHONE_REGEX, {
+    message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
+  })
   phone_number: string;
 }
 
 export class ResetForgottenPasswordDto {
   @ApiProperty({ example: '+998901234568' })
-  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  @Matches(UZBEK_MOBILE_PHONE_REGEX, {
+    message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
+  })
   phone_number: string;
 
   @ApiProperty({ example: '1234', description: 'SMS dagi 4 xonali kod' })
@@ -201,7 +207,9 @@ export class RegisterDto {
   last_name: string;
 
   @ApiProperty({ example: '+998901234568', description: 'Login; SMS kod shu raqamga yuborilgan' })
-  @Matches(PHONE_NUMBER_REGEX, { message: 'phone_number must match +998XXXXXXXXX' })
+  @Matches(UZBEK_MOBILE_PHONE_REGEX, {
+    message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
+  })
   phone_number: string;
 
   @ApiProperty({ example: 'Str0ngP@ssw0rd', minLength: 8 })
