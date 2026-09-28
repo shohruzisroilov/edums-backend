@@ -1,8 +1,8 @@
 import { Column, Entity, PrimaryColumn, UpdateDateColumn } from 'typeorm';
 
-export type SmsDriver = 'eskiz' | 'console';
+export type SmsDriver = 'eskiz' | 'devsms' | 'console';
 
-export const SMS_DRIVERS: SmsDriver[] = ['eskiz', 'console'];
+export const SMS_DRIVERS: SmsDriver[] = ['eskiz', 'devsms', 'console'];
 
 /** The id of the one and only row: the settings are global, not per education. */
 export const SMS_SETTINGS_ID = 1;
@@ -29,9 +29,9 @@ export function notificationTemplates(settings: SmsSettingsEntity) {
 
 /**
  * SMS provider settings, edited by the super admin instead of living in .env,
- * so the Eskiz account can be connected or changed without a redeploy.
+ * so the Eskiz or DevSMS account can be connected or changed without a redeploy.
  *
- * Never sent to the client as is: the password is stored encrypted and the
+ * Never sent to the client as is: the password and tokens are stored encrypted and the
  * API exposes only whether one is set (see SmsSettingsDto).
  */
 @Entity('sms_settings')
@@ -52,7 +52,14 @@ export class SmsSettingsEntity {
   @Column({ type: 'varchar', length: 20, default: '4546' })
   eskiz_from: string;
 
-  /** Must match a template approved in the Eskiz cabinet; `{code}` is the code. */
+  /** AES-256-GCM, see utils/secret_box.ts. DevSMS API Bearer token. */
+  @Column({ type: 'text', nullable: true })
+  devsms_token_encrypted: string | null;
+
+  @Column({ type: 'varchar', length: 20, default: '4546' })
+  devsms_from: string;
+
+  /** Must match a template approved in the provider cabinet; `{code}` is the code. */
   @Column({ type: 'varchar', length: 500 })
   template: string;
 

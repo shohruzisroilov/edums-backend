@@ -39,6 +39,7 @@ export class SmsSettingsService {
     if (dto.driver !== undefined) settings.driver = dto.driver;
     if (dto.eskiz_email !== undefined) settings.eskiz_email = dto.eskiz_email?.trim() || null;
     if (dto.eskiz_from !== undefined) settings.eskiz_from = dto.eskiz_from.trim();
+    if (dto.devsms_from !== undefined) settings.devsms_from = dto.devsms_from.trim();
     if (dto.template !== undefined) settings.template = dto.template.trim();
     if (dto.notifications_enabled !== undefined) {
       settings.notifications_enabled = dto.notifications_enabled;
@@ -50,9 +51,10 @@ export class SmsSettingsService {
     if (dto.absence_template !== undefined) {
       settings.absence_template = dto.absence_template.trim();
     }
-    // An empty password means "leave it as it is": the form never shows the
+    // An empty password/token means "leave it as it is": the form never shows the
     // stored one, so the super admin cannot be expected to retype it.
     if (dto.eskiz_password) settings.eskiz_password_encrypted = encryptSecret(dto.eskiz_password);
+    if (dto.devsms_token) settings.devsms_token_encrypted = encryptSecret(dto.devsms_token.trim());
 
     if (settings.driver === 'console' && isProduction()) {
       throw new BadRequestException(
@@ -65,12 +67,18 @@ export class SmsSettingsService {
     ) {
       throw new BadRequestException('Eskiz rejimi uchun email va parol kerak');
     }
+    if (
+      settings.driver === 'devsms' &&
+      !settings.devsms_token_encrypted
+    ) {
+      throw new BadRequestException('DevSMS rejimi uchun API token kerak');
+    }
 
     return toView(await this.settings_repository.save(settings));
   }
 
   /**
-   * The first read creates the row in console mode; the Eskiz account is then
+   * The first read creates the row in console mode; the Eskiz/DevSMS account is then
    * entered in the panel — there is deliberately no .env fallback for it.
    */
   private async createDefault(): Promise<SmsSettingsEntity> {
@@ -81,6 +89,7 @@ export class SmsSettingsService {
         id: SMS_SETTINGS_ID,
         driver: 'console',
         eskiz_from: '4546',
+        devsms_from: '4546',
         template: DEFAULT_TEMPLATE,
       })
       // Two requests may race to create it; whichever loses just reads it.
@@ -99,6 +108,8 @@ function toView(settings: SmsSettingsEntity): SmsSettingsDto {
     eskiz_email: settings.eskiz_email,
     has_eskiz_password: !!settings.eskiz_password_encrypted,
     eskiz_from: settings.eskiz_from,
+    has_devsms_token: !!settings.devsms_token_encrypted,
+    devsms_from: settings.devsms_from || '4546',
     template: settings.template,
     notifications_enabled: settings.notifications_enabled,
     subscription_template: templates.subscription,
