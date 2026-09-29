@@ -54,6 +54,10 @@ export class RegistrationService {
     const password = await bcrypt.hash(dto.password, SALT_ROUNDS);
 
     const user = await this.education_repository.manager.transaction(async (manager) => {
+      // Clean up any historical soft-deleted accounts with this phone so unique constraints are satisfied
+      await manager.query(`DELETE FROM users WHERE phone_number = $1`, [dto.phone_number]);
+      await manager.query(`DELETE FROM educations WHERE phone_number = $1`, [dto.phone_number]);
+
       const education = await manager.save(
         manager.create(EducationEntity, {
           name: dto.education_name.trim(),
@@ -83,8 +87,8 @@ export class RegistrationService {
 
   private async assertPhoneIsFree(phone_number: string): Promise<void> {
     const [user_exists, education_exists, super_admin_exists] = await Promise.all([
-      this.user_repository.exists({ where: { phone_number }, withDeleted: true }),
-      this.education_repository.exists({ where: { phone_number }, withDeleted: true }),
+      this.user_repository.exists({ where: { phone_number } }),
+      this.education_repository.exists({ where: { phone_number } }),
       this.super_admin_repository.exists({ where: { phone_number } }),
     ]);
 
