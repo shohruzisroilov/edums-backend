@@ -86,13 +86,28 @@ export class RegistrationService {
   }
 
   private async assertPhoneIsFree(phone_number: string): Promise<void> {
-    const [user_exists, education_exists, super_admin_exists] = await Promise.all([
-      this.user_repository.exists({ where: { phone_number } }),
-      this.education_repository.exists({ where: { phone_number } }),
-      this.super_admin_repository.exists({ where: { phone_number } }),
-    ]);
+    const super_admin_exists = await this.super_admin_repository.exists({
+      where: { phone_number },
+    });
+    if (super_admin_exists) {
+      throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
+    }
 
-    if (user_exists || education_exists || super_admin_exists) {
+    // Faol (o'chirilmagan) markaz bormi?
+    const active_education = await this.education_repository.findOne({
+      where: { phone_number },
+    });
+    if (active_education) {
+      throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
+    }
+
+    // Foydalanuvchi bormi va uning markazi hali ham mavjud va faolmi?
+    const existing_user = await this.user_repository.findOne({
+      where: { phone_number },
+      relations: { education: true },
+    });
+
+    if (existing_user && existing_user.education && !existing_user.education.deleted_at) {
       throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
     }
   }
