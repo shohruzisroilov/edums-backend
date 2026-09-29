@@ -89,7 +89,7 @@ export class EducationsController {
   @Delete(':id')
   @ApiOperation({
     summary: 'Markazni ochirish',
-    description: 'Soft delete — markaz foydalanuvchilari tizimga kira olmay qoladi.',
+    description: 'Markaz va unga tegishli barcha malumotlar ochiriladi, telefon raqami boshaydi.',
   })
   @ApiDataResponse(MessageResponseDto, { description: 'Markaz ochirildi' })
   @ApiErrorResponses([404, 'Education not found'])

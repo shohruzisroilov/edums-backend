@@ -131,12 +131,12 @@ export class EducationsService {
   }
 
   /**
-   * Soft delete. The users and roles stay in their tables, but AccessService
-   * no longer finds the education, so none of its users can sign in.
+   * Remove an education. Cascades to users, branches, roles, etc. and frees
+   * its phone number so it can be re-registered if needed.
    */
   async remove(id: string): Promise<void> {
     const education = await this.findOne(id);
-    await this.education_repository.softRemove(education);
+    await this.education_repository.delete(education.id);
   }
 
   async findOwners(id: string): Promise<UserEntity[]> {
