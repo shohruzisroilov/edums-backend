@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
 import { CoursesService } from '../../courses/services/courses.service';
 import { EducationEntity } from '../../educations/entities/education.entity';
+import { purgeEducationData, purgeUserByPhone } from '../../educations/utils/purge-education.util';
 import { RolesService } from '../../roles/services/roles.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
 import { SuperAdminEntity } from '../../super_admin/entities/super_admin.entity';
@@ -55,8 +56,14 @@ export class RegistrationService {
 
     const user = await this.education_repository.manager.transaction(async (manager) => {
       // Clean up any historical soft-deleted accounts with this phone so unique constraints are satisfied
-      await manager.query(`DELETE FROM users WHERE phone_number = $1`, [dto.phone_number]);
-      await manager.query(`DELETE FROM educations WHERE phone_number = $1`, [dto.phone_number]);
+      const existingEducations = await manager.find(EducationEntity, {
+        where: { phone_number: dto.phone_number },
+        withDeleted: true,
+      });
+      for (const edu of existingEducations) {
+        await purgeEducationData(manager, edu.id);
+      }
+      await purgeUserByPhone(manager, dto.phone_number);
 
       const education = await manager.save(
         manager.create(EducationEntity, {

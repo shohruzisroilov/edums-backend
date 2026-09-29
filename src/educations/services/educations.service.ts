@@ -17,6 +17,7 @@ import {
   ListEducationsDto,
   UpdateEducationDto,
 } from '../dtos/education.dto';
+import { purgeEducationData } from '../utils/purge-education.util';
 
 @Injectable()
 export class EducationsService {
@@ -131,12 +132,14 @@ export class EducationsService {
   }
 
   /**
-   * Remove an education. Cascades to users, branches, roles, etc. and frees
+   * Remove an education. Cascades to users, branches, rooms, groups, etc. and frees
    * its phone number so it can be re-registered if needed.
    */
   async remove(id: string): Promise<void> {
     const education = await this.findOne(id);
-    await this.education_repository.delete(education.id);
+    await this.education_repository.manager.transaction(async (manager) => {
+      await purgeEducationData(manager, education.id);
+    });
   }
 
   async findOwners(id: string): Promise<UserEntity[]> {
