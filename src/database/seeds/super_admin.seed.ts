@@ -8,7 +8,7 @@ export async function seed_super_admin(data_source: DataSource): Promise<void> {
   const super_admin_repository = data_source.getRepository(SuperAdminEntity);
 
   const phone_number = '+998901234567';
-  const password = process.env.SUPERADMIN_PASSWORD || 'shohruz2003dev';
+  const password = process.env.SUPERADMIN_PASSWORD || 'edums@2026';
 
   // +998940080473 va boshqa barcha eski super adminlarni tozalash
   const other_admins = await super_admin_repository
