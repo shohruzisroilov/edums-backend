@@ -10,7 +10,9 @@ import { Brackets, DataSource, EntityManager, In, IsNull, Repository } from 'typ
 import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
+import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
+import { closeOpenEnrollments } from '../../groups/services/groups.service';
 import { studentBalances } from '../../payments/services/balances.service';
 import {
   CreateStudentDto,
@@ -165,6 +167,8 @@ export class StudentsService {
     access: ActorAccess,
   ): Promise<StudentResponseDto> {
     const student = await this.findEntity(id, access.education_id);
+    const archiving =
+      dto.status === StudentStatus.ARCHIVED && student.status !== StudentStatus.ARCHIVED;
 
     if (dto.status === StudentStatus.ACTIVE && student.status !== StudentStatus.ACTIVE) {
       await this.assertWithinStudentLimit(access);
@@ -186,17 +190,25 @@ export class StudentsService {
 
     assertReachable(student);
 
-    // update(), not save(): the loaded branch would win over a changed branch_id.
-    await this.student_repository.update(student.id, {
-      branch_id: student.branch_id,
-      first_name: student.first_name,
-      last_name: student.last_name,
-      phone_number: student.phone_number,
-      parent_name: student.parent_name,
-      parent_phone: student.parent_phone,
-      birth_date: student.birth_date,
-      note: student.note,
-      status: student.status,
+    await this.data_source.transaction(async (manager) => {
+      // update(), not save(): the loaded branch would win over a changed branch_id.
+      await manager.update(StudentEntity, student.id, {
+        branch_id: student.branch_id,
+        first_name: student.first_name,
+        last_name: student.last_name,
+        phone_number: student.phone_number,
+        parent_name: student.parent_name,
+        parent_phone: student.parent_phone,
+        birth_date: student.birth_date,
+        note: student.note,
+        status: student.status,
+      });
+
+      // An archived student has left: their groups stop billing them today.
+      // Coming back later is a new enrolment, as with leaving a group.
+      if (archiving) {
+        await closeOpenEnrollments(manager, { student_id: student.id }, businessDate());
+      }
     });
 
     return this.findOne(id, access.education_id);

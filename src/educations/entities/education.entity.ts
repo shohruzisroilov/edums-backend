@@ -52,7 +52,6 @@ export class EducationEntity {
   @Column({
     type: 'enum',
     enum: EducationStatus,
-    enumName: 'educations_status_enum',
     default: EducationStatus.ACTIVE,
   })
   status: EducationStatus;

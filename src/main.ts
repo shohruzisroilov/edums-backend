@@ -71,7 +71,7 @@ async function bootstrap() {
     swaggerOptions: { persistAuthorization: true, tagsSorter: 'alpha', docExpansion: 'none' },
   });
 
-  const port = parseInt(process.env.PORT || '3000', 10);
+  const port = parseInt(process.env.PORT || '4000', 10);
   const host = process.env.HOST || 'localhost';
 
   await app.listen(port, host);

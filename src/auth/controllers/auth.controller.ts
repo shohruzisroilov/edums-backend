@@ -15,7 +15,6 @@ import { CurrentAccess } from '../../access/decorators/current_access.decorator'
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import { ApiDataResponse, ApiErrorResponses } from '../../common/decorators/api_response.decorator';
-import { MessageResponseDto } from '../../common/dtos/error_response.dto';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { ActorAccess } from '../../common/types/auth.types';
 import { AuthService } from '../services/auth.service';
@@ -26,6 +25,7 @@ import {
   ChangeOwnPasswordDto,
   LoginDto,
   LoginResponseDto,
+  PasswordChangedResponseDto,
   RegisterDto,
   ResetForgottenPasswordDto,
   SendCodeResponseDto,
@@ -77,10 +77,7 @@ export class AuthController {
     [429, 'Kod yaqinda yuborilgan yoki so`rovlar ko`payib ketdi'],
     [503, 'SMS yuborib bolmadi'],
   )
-  sendCode(
-    @Body() dto: SendRegistrationCodeDto,
-    @Ip() ip: string,
-  ): Promise<SendCodeResponseDto> {
+  sendCode(@Body() dto: SendRegistrationCodeDto, @Ip() ip: string): Promise<SendCodeResponseDto> {
     return this.registration_service.sendCode(dto.phone_number, ip);
   }
 
@@ -170,12 +167,27 @@ export class AuthController {
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @AllowWithoutSubscription()
   @ApiBearerAuth(BEARER_AUTH_NAME)
-  @ApiOperation({ summary: 'Oz parolini almashtirish' })
-  @ApiDataResponse(MessageResponseDto, { description: 'Parol almashtirildi' })
+  @ApiOperation({
+    summary: 'Oz parolini almashtirish',
+    description:
+      'Boshqa qurilmalardagi sessiyalar tugaydi. Javobdagi yangi token bilan shu sessiya davom etadi.',
+  })
+  @ApiResponse({
+    status: 200,
+    description: 'Parol almashtirildi',
+    type: PasswordChangedResponseDto,
+  })
   @ApiErrorResponses([400, 'Joriy parol notogri'], [401, 'Token yoq yoki yaroqsiz'])
-  async changePassword(@Body() dto: ChangeOwnPasswordDto, @CurrentAccess() access: ActorAccess) {
-    await this.auth_service.changePassword(access.user_id, dto.current_password, dto.new_password);
+  async changePassword(
+    @Body() dto: ChangeOwnPasswordDto,
+    @CurrentAccess() access: ActorAccess,
+  ): Promise<PasswordChangedResponseDto> {
+    const token = await this.auth_service.changePassword(
+      access.user_id,
+      dto.current_password,
+      dto.new_password,
+    );
 
-    return { success: true, message: 'Password changed' };
+    return { success: true, message: 'Password changed', token };
   }
 }

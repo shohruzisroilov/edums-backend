@@ -75,19 +75,21 @@ export class AttendanceService {
       this.attendance_repository.find({ where: { group_id, date: Between(from, to) } }),
     ]);
 
-    // Two stays in one month are still one row.
+    // Two stays in one month are still one row; the stays say on which days
+    // the student can be marked (mark() refuses the others).
     const rows = new Map<string, GroupAttendanceRowDto>();
-    for (const { student } of enrollments) {
-      if (!rows.has(student.id)) {
-        rows.set(student.id, {
-          student: {
-            id: student.id,
-            first_name: student.first_name,
-            last_name: student.last_name,
-          },
-          records: {},
-        });
-      }
+    for (const { student, joined_at, left_at } of enrollments) {
+      const row = rows.get(student.id) ?? {
+        student: {
+          id: student.id,
+          first_name: student.first_name,
+          last_name: student.last_name,
+        },
+        stays: [],
+        records: {},
+      };
+      row.stays.push({ joined_at, left_at });
+      rows.set(student.id, row);
     }
     for (const record of records) {
       const row = rows.get(record.student_id);

@@ -41,7 +41,7 @@ export class UploadsService {
         return this.asResult(existing, true);
       }
 
-      const stored_path = buildStoredPath(hash, file.originalname);
+      const stored_path = buildStoredPath(hash, file.mimetype);
       const absolute = toAbsolutePath(stored_path);
 
       await ensureDirectory(path.dirname(absolute));

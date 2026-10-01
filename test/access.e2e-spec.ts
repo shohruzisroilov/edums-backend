@@ -34,7 +34,7 @@ describe('Access rules', () => {
     owner_role_id = roles.find((role: { is_system: boolean }) => role.is_system).id;
 
     manager_role_id = (
-      await createRole(app.api, owner.token, 'Menejer', [
+      await createRole(app.api, owner.token, 'Boshqaruvchi', [
         'users.view',
         'users.create',
         'users.update',

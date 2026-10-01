@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import * as assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { businessDate, businessMonth, monthStart } from '../src/common/utils/dates';
@@ -116,9 +115,10 @@ describe('Dashboard and platform stats', () => {
     assert.equal(dashboard.today[0].students_count, 2);
     assert.equal(dashboard.today[0].attendance_marked, true);
 
-    // The owner alone is not staff; the default branch has no rooms yet.
+    // The owner alone is not staff; the default branch opens with one room.
     assert.deepEqual(dashboard.setup, {
-      rooms: 0,
+      branches: 1,
+      rooms: 1,
       courses: 1,
       staff: 0,
       groups: 1,
@@ -146,7 +146,7 @@ describe('Dashboard and platform stats', () => {
     const tariff = expectStatus(
       await app.api.post(
         '/tariffs',
-        { name: 'Standart', price: 600000, duration_days: 60 },
+        { name: 'Ikki oylik', price: 600000, duration_days: 60 },
         { token: super_token },
       ),
       201,
@@ -171,8 +171,9 @@ describe('Dashboard and platform stats', () => {
     ).data;
     assert.equal(after.pending_requests, 0);
     assert.equal(after.revenue.this_month, 600000);
-    // The paid period is queued after the trial, so it is not running yet.
-    assert.deepEqual(after.subscriptions, { trial: 2, paid: 0, expired: 0 });
+    // A paid period bought during the trial applies its terms at once, so the
+    // education counts as paid; it brings no MRR until the period begins.
+    assert.deepEqual(after.subscriptions, { trial: 1, paid: 1, expired: 0 });
     assert.equal(after.mrr, 0);
 
     expectStatus(await app.api.get('/platform-stats', { token: owner.token }), 401);

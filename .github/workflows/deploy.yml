@@ -26,10 +26,50 @@ jobs:
             - run: npm run lint:check
             - run: npm run typecheck
 
+    e2e:
+        name: E2E tests
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+
+        services:
+            postgres:
+                image: postgres:16-alpine
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                    POSTGRES_DB: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 5s
+                    --health-timeout 5s
+                    --health-retries 10
+
+        env:
+            DB_HOST: localhost
+            DB_PORT: 5432
+            DB_USER: postgres
+            DB_PASSWORD: postgres
+            JWT_SECRET: ci_test_secret
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+
+            - run: npm ci
+            # Har bir test fayli bazani o'chirib, migratsiyalar bilan quradi va
+            # entity'lar bilan farqni tekshiradi (.env.test — DB_NAME=edums_test).
+            - run: npm run test:e2e
+
     deploy:
         name: Deploy
         runs-on: ubuntu-latest
-        needs: check
+        needs: [check, e2e]
         timeout-minutes: 20
 
         steps:
@@ -54,8 +94,11 @@ jobs:
                       echo "🔨 Build..."
                       npm run build
 
+                      # Xato bo'lsa deploy shu yerda to'xtaydi: eski versiya
+                      # ishlab turaveradi. Aks holda yangi versiya ishga
+                      # tushishda migratsiyani qayta urinib, yiqilib qolardi.
                       echo "🗃️ Migration..."
-                      npm run migration:run:prod || true
+                      npm run migration:run:prod
 
                       echo "🌱 Seed Super Admin..."
                       npm run seed:prod

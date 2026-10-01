@@ -5,9 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
+import { Brackets, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { CoursesService } from '../../courses/services/courses.service';
 import { RoomsService } from '../../rooms/services/rooms.service';
@@ -135,6 +136,7 @@ export class GroupsService {
    */
   async update(id: string, dto: UpdateGroupDto, education_id: string): Promise<GroupResponseDto> {
     const group = await this.findEntity(id, education_id);
+    const was_active = group.status === GroupStatus.ACTIVE;
 
     const branch_changed = dto.branch_id !== undefined && dto.branch_id !== group.branch_id;
     const room_changed = dto.room_id !== undefined && dto.room_id !== group.room_id;
@@ -169,21 +171,34 @@ export class GroupsService {
 
     await this.assertValid(group);
 
-    // update(), not save(): the loaded relations would win over the changed
-    // FK columns on save.
-    await this.group_repository.update(group.id, {
-      name: group.name,
-      course_id: group.course_id,
-      branch_id: group.branch_id,
-      teacher_id: group.teacher_id,
-      room_id: group.room_id,
-      price: group.price,
-      start_date: group.start_date,
-      end_date: group.end_date,
-      lesson_days: group.lesson_days,
-      lesson_start: group.lesson_start,
-      lesson_end: group.lesson_end,
-      status: group.status,
+    const finishing = was_active && group.status === GroupStatus.FINISHED;
+
+    await this.group_repository.manager.transaction(async (manager) => {
+      // update(), not save(): the loaded relations would win over the changed
+      // FK columns on save.
+      await manager.update(GroupEntity, group.id, {
+        name: group.name,
+        course_id: group.course_id,
+        branch_id: group.branch_id,
+        teacher_id: group.teacher_id,
+        room_id: group.room_id,
+        price: group.price,
+        start_date: group.start_date,
+        end_date: group.end_date,
+        lesson_days: group.lesson_days,
+        lesson_start: group.lesson_start,
+        lesson_end: group.lesson_end,
+        status: group.status,
+      });
+
+      // A finished group bills nobody any more: its open stays end on the
+      // group's last day, or today if it has none yet.
+      if (finishing) {
+        const today = businessDate();
+        const until = group.end_date && group.end_date < today ? group.end_date : today;
+
+        await closeOpenEnrollments(manager, { group_id: group.id }, until);
+      }
     });
 
     return this.findOne(id, education_id);
@@ -307,6 +322,27 @@ export class GroupsService {
 
 function sortDays(days: number[]): number[] {
   return [...days].sort((a, b) => a - b);
+}
+
+/**
+ * Ends every open stay matching `where` on `until` (YYYY-MM-DD) — or on the
+ * day it began, for a stay that has not reached `until` yet. Raw table for the
+ * same reason as in withCounts: enrolments belong to the students module.
+ */
+export async function closeOpenEnrollments(
+  manager: EntityManager,
+  where: { group_id: string } | { student_id: string },
+  until: string,
+): Promise<void> {
+  const [column, value] =
+    'group_id' in where ? ['group_id', where.group_id] : ['student_id', where.student_id];
+
+  await manager.query(
+    `UPDATE group_students
+     SET left_at = GREATEST(joined_at, CAST($2 AS date)), updated_at = now()
+     WHERE ${column} = $1 AND left_at IS NULL`,
+    [value, until],
+  );
 }
 
 function toResponse(group: GroupEntity, students_count: number): GroupResponseDto {

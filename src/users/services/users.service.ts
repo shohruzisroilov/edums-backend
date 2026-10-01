@@ -145,6 +145,8 @@ export class UsersService {
 
     await this.user_repository.update(user.id, {
       password: await bcrypt.hash(password, SALT_ROUNDS),
+      // Sessions opened with the old password end.
+      password_changed_at: new Date(),
     });
 
     return this.findOne(id, access.education_id);
@@ -232,6 +234,8 @@ export class UsersService {
 
     await this.user_repository.update(user.id, {
       password: await bcrypt.hash(password, SALT_ROUNDS),
+      // Sessions opened with the old password end.
+      password_changed_at: new Date(),
     });
 
     return this.findOne(user_id, education_id);
@@ -293,12 +297,18 @@ export class UsersService {
       throw new BadRequestException('Joriy parol notogri');
     }
 
-    await this.user_repository.update(id, { password: await bcrypt.hash(next, SALT_ROUNDS) });
+    await this.user_repository.update(id, {
+      password: await bcrypt.hash(next, SALT_ROUNDS),
+      password_changed_at: new Date(),
+    });
   }
 
   /** For a reset the caller has already authorised (an SMS code to the login phone). */
   async setPassword(id: string, password: string): Promise<void> {
-    await this.user_repository.update(id, { password: await bcrypt.hash(password, SALT_ROUNDS) });
+    await this.user_repository.update(id, {
+      password: await bcrypt.hash(password, SALT_ROUNDS),
+      password_changed_at: new Date(),
+    });
   }
 
   /* ── Internals ─────────────────────────────────────────────────────────── */
@@ -393,7 +403,6 @@ export class UsersService {
     return this.roles_service.findAssignable(role_ids, access);
   }
 
-
   private async assertAnotherActiveOwner(user: UserEntity): Promise<void> {
     const exists = await this.user_repository
       .createQueryBuilder('user')
@@ -408,10 +417,10 @@ export class UsersService {
     }
   }
 
+  /** Deleted accounts do not hold their number (see the partial unique index). */
   private async assertPhoneIsFree(phone_number: string, exclude_id?: string): Promise<void> {
     const existing = await this.user_repository.findOne({
       where: exclude_id ? { phone_number, id: Not(exclude_id) } : { phone_number },
-      withDeleted: true,
     });
 
     if (existing) {

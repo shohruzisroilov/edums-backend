@@ -16,18 +16,13 @@ export class PlatformSettingsService {
    * picked up at once by every running instance.
    */
   async get(): Promise<PlatformSettingsEntity> {
-    let settings = await this.settings_repository.findOne({
+    const settings = await this.settings_repository.findOne({
       where: { id: PLATFORM_SETTINGS_ID },
     });
 
-    if (!settings) {
-      settings = await this.createDefault();
-    } else if (settings.trial_days === 7) {
-      settings.trial_days = 30;
-      await this.settings_repository.save(settings);
-    }
-
-    return settings;
+    // No rewriting of stored values here: 7 days is as valid a trial as any,
+    // and the super admin must be able to set it.
+    return settings ?? this.createDefault();
   }
 
   async update(dto: UpdatePlatformSettingsDto): Promise<PlatformSettingsEntity> {

@@ -1,6 +1,9 @@
 import { EntityManager } from 'typeorm';
 
-export async function purgeEducationData(manager: EntityManager, education_id: string): Promise<void> {
+export async function purgeEducationData(
+  manager: EntityManager,
+  education_id: string,
+): Promise<void> {
   // 1. Attendance for this education's groups or students
   await manager.query(
     `DELETE FROM "attendance"
@@ -89,18 +92,23 @@ export async function purgeEducationData(manager: EntityManager, education_id: s
   await manager.query(`DELETE FROM "educations" WHERE "id" = $1`, [education_id]);
 }
 
-export async function purgeUserByPhone(manager: EntityManager, phone_number: string): Promise<void> {
-  await manager.query(
-    `DELETE FROM "salary_payouts" WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "phone_number" = $1)`,
-    [phone_number],
-  );
-  await manager.query(
-    `DELETE FROM "salary_rates" WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "phone_number" = $1)`,
-    [phone_number],
-  );
-  await manager.query(
-    `DELETE FROM "user_roles" WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "phone_number" = $1)`,
-    [phone_number],
-  );
-  await manager.query(`DELETE FROM "users" WHERE "phone_number" = $1`, [phone_number]);
+/**
+ * Frees a phone held by an account of a deleted (or vanished) education. An
+ * account of a live education is never removed here, deleted or not: its
+ * salary payouts are that education's history.
+ */
+export async function purgeUserByPhone(
+  manager: EntityManager,
+  phone_number: string,
+): Promise<void> {
+  const orphans = `SELECT "id" FROM "users"
+     WHERE "phone_number" = $1
+       AND "education_id" NOT IN (SELECT "id" FROM "educations" WHERE "deleted_at" IS NULL)`;
+
+  await manager.query(`DELETE FROM "salary_payouts" WHERE "user_id" IN (${orphans})`, [
+    phone_number,
+  ]);
+  await manager.query(`DELETE FROM "salary_rates" WHERE "user_id" IN (${orphans})`, [phone_number]);
+  await manager.query(`DELETE FROM "user_roles" WHERE "user_id" IN (${orphans})`, [phone_number]);
+  await manager.query(`DELETE FROM "users" WHERE "id" IN (${orphans})`, [phone_number]);
 }

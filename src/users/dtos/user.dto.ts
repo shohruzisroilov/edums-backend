@@ -14,16 +14,20 @@ import {
 } from 'class-validator';
 import { PHONE_NUMBER_REGEX } from '../../common/constants';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
+import { trim } from '../../common/dtos/transforms';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 /** Name, phone and picture — what every kind of account creation shares. */
 export class UserProfileDto {
   @ApiProperty({ example: 'Ali' })
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   first_name: string;
 
   @ApiProperty({ example: 'Valiyev' })
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -65,7 +69,10 @@ export class CreateUserDto extends UserProfileDto {
  * The password has its own endpoint (PATCH /users/:id/password), so that an
  * ordinary profile edit can never change it by accident.
  */
-export class UpdateUserDto extends PartialType(OmitType(CreateUserDto, ['password'] as const)) {
+export class UpdateUserDto extends PartialType(
+  OmitType(CreateUserDto, ['password'] as const),
+  NULL_IS_A_VALUE,
+) {
   @ApiPropertyOptional({ description: 'false — foydalanuvchi tizimga kira olmaydi' })
   @IsOptional()
   @IsBoolean()

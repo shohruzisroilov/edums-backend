@@ -44,6 +44,24 @@ export class TariffEntity {
   @Column({ name: 'max_students', type: 'int', nullable: true })
   max_students: number | null;
 
+  @ApiProperty({
+    example: 15,
+    nullable: true,
+    description: 'Yillik sotib olinganda chegirma (%); null — yillik sotilmaydi',
+  })
+  @Column({ type: 'int', nullable: true })
+  yearly_discount_percent: number | null;
+
+  /** Filled in by TariffsService from the price and the discount, not stored. */
+  @ApiProperty({
+    example: 1938000,
+    nullable: true,
+    required: false,
+    description:
+      "Bir yil (365 kun) narxi, so'm — 12 oy narxidan chegirma bilan; null — yillik yo'q",
+  })
+  yearly_price?: number | null;
+
   @ApiProperty({ description: 'Nofaol tarif landing va tanlash sahifasida korinmaydi' })
   @Column({ type: 'boolean', default: true })
   is_active: boolean;

@@ -10,6 +10,7 @@ import {
   MaxLength,
 } from 'class-validator';
 import { ALL_PERMISSIONS } from '../../permissions/permissions.catalog';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -40,7 +41,7 @@ export class CreateRoleDto {
   permissions: string[];
 }
 
-export class UpdateRoleDto extends PartialType(CreateRoleDto) {}
+export class UpdateRoleDto extends PartialType(CreateRoleDto, NULL_IS_A_VALUE) {}
 
 export class ListRolesDto {
   @ApiPropertyOptional({ description: 'Nomi boyicha qidiruv' })

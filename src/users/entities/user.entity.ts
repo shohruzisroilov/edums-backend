@@ -36,10 +36,12 @@ export class UserEntity {
   last_name: string;
 
   // Phone is the only login identifier, so it is unique across the whole
-  // system rather than per education.
+  // system rather than per education — among accounts that still exist: a
+  // deleted employee's number can be given to a new account (the old one
+  // keeps its history).
   @ApiProperty({ example: '+998901234568', description: 'Login identifikatori' })
-  @Index({ unique: true })
-  @Column({ type: 'varchar', length: 20, unique: true })
+  @Index({ unique: true, where: '"deleted_at" IS NULL' })
+  @Column({ type: 'varchar', length: 20 })
   phone_number: string;
 
   // Never serialised: select:false on reads, stripped on writes.
@@ -79,6 +81,11 @@ export class UserEntity {
   @ApiProperty({ example: true })
   @Column({ type: 'boolean', default: true })
   is_active: boolean;
+
+  /** Tokens issued before this moment are refused (see issuedBeforePasswordChange). */
+  @ApiHideProperty()
+  @Column({ type: 'timestamptz', nullable: true })
+  password_changed_at: Date | null;
 
   @ApiProperty()
   @CreateDateColumn()

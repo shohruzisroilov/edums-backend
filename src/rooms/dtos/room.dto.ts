@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import { trim } from '../../common/dtos/transforms';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateRoomDto {
   @ApiProperty({ format: 'uuid' })
@@ -39,7 +40,10 @@ export class CreateRoomDto {
 }
 
 /** A room stays in its branch; moving one would silently move its groups. */
-export class UpdateRoomDto extends PartialType(OmitType(CreateRoomDto, ['branch_id'] as const)) {}
+export class UpdateRoomDto extends PartialType(
+  OmitType(CreateRoomDto, ['branch_id'] as const),
+  NULL_IS_A_VALUE,
+) {}
 
 export class ListRoomsDto {
   @ApiPropertyOptional({ format: 'uuid' })

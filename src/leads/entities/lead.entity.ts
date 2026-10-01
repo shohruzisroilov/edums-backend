@@ -79,10 +79,10 @@ export class LeadEntity {
   @Column({ type: 'varchar', length: 20 })
   phone_number: string;
 
-  @Column({ type: 'enum', enum: LeadSource, enumName: 'leads_source_enum', default: LeadSource.OTHER })
+  @Column({ type: 'enum', enum: LeadSource, default: LeadSource.OTHER })
   source: LeadSource;
 
-  @Column({ type: 'enum', enum: LeadStatus, enumName: 'leads_status_enum', default: LeadStatus.NEW })
+  @Column({ type: 'enum', enum: LeadStatus, default: LeadStatus.NEW })
   status: LeadStatus;
 
   @Column({ type: 'date', nullable: true })

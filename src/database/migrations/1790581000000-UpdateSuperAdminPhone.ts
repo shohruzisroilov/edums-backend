@@ -1,25 +1,19 @@
-import { MigrationInterface, QueryRunner } from 'typeorm';
+import { MigrationInterface } from 'typeorm';
 
+/**
+ * Used to move the super admin to a hard-coded phone number. The super admin
+ * is now defined by SUPERADMIN_PHONE_NUMBER / SUPERADMIN_PASSWORD and set up by
+ * the seed (database/seeds/super_admin.seed.ts), so this does nothing. It stays
+ * so that databases where it already ran keep a consistent migration history.
+ */
 export class UpdateSuperAdminPhone1790581000000 implements MigrationInterface {
   name = 'UpdateSuperAdminPhone1790581000000';
 
-  public async up(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`
-      DELETE FROM "super_admins"
-      WHERE "phone_number" = '+998940080473'
-        AND EXISTS (SELECT 1 FROM "super_admins" WHERE "phone_number" = '+998901234567');
-
-      UPDATE "super_admins"
-      SET "phone_number" = '+998901234567'
-      WHERE "phone_number" = '+998940080473';
-    `);
+  public async up(): Promise<void> {
+    // Intentionally empty.
   }
 
-  public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`
-      UPDATE "super_admins"
-      SET "phone_number" = '+998940080473'
-      WHERE "phone_number" = '+998901234567';
-    `);
+  public async down(): Promise<void> {
+    // Intentionally empty.
   }
 }

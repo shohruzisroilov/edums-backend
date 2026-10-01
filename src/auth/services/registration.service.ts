@@ -1,7 +1,7 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
-import { Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
 import { CoursesService } from '../../courses/services/courses.service';
 import { EducationEntity } from '../../educations/entities/education.entity';
@@ -55,9 +55,11 @@ export class RegistrationService {
     const password = await bcrypt.hash(dto.password, SALT_ROUNDS);
 
     const user = await this.education_repository.manager.transaction(async (manager) => {
-      // Clean up any historical soft-deleted accounts with this phone so unique constraints are satisfied
+      // Leftovers of deleted educations still hold this phone in unique
+      // columns; they go before the new rows are written. Live educations
+      // are never touched — assertPhoneIsFree has refused those already.
       const existingEducations = await manager.find(EducationEntity, {
-        where: { phone_number: dto.phone_number },
+        where: { phone_number: dto.phone_number, deleted_at: Not(IsNull()) },
         withDeleted: true,
       });
       for (const edu of existingEducations) {
@@ -108,13 +110,14 @@ export class RegistrationService {
       throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
     }
 
-    // Foydalanuvchi bormi va uning markazi hali ham mavjud va faolmi?
+    // A live account of a live education holds the number. A deleted
+    // account does not (the unique index skips it) and keeps its history.
     const existing_user = await this.user_repository.findOne({
       where: { phone_number },
       relations: { education: true },
     });
 
-    if (existing_user && existing_user.education && !existing_user.education.deleted_at) {
+    if (existing_user?.education && !existing_user.education.deleted_at) {
       throw new ConflictException('Bu raqam bilan allaqachon royxatdan otilgan — tizimga kiring');
     }
   }

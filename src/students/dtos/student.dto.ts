@@ -13,6 +13,7 @@ import { DATE_REGEX, PHONE_NUMBER_REGEX } from '../../common/constants';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { trim, trimToNull } from '../../common/dtos/transforms';
 import { StudentStatus } from '../entities/student.entity';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateStudentDto {
   @ApiProperty({ format: 'uuid', description: 'Faol filial' })
@@ -75,7 +76,7 @@ export class CreateStudentDto {
   status?: StudentStatus;
 }
 
-export class UpdateStudentDto extends PartialType(CreateStudentDto) {}
+export class UpdateStudentDto extends PartialType(CreateStudentDto, NULL_IS_A_VALUE) {}
 
 export class ListStudentsDto extends PaginationDto {
   @ApiPropertyOptional({ description: 'Ism, familiya, telefon yoki ota-ona telefoni' })

@@ -2,7 +2,7 @@
 import * as assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { businessDate, businessMonth, monthStart } from '../src/common/utils/dates';
+import { businessDate, businessMonth, monthStart, nextMonth } from '../src/common/utils/dates';
 import { SchedulerService } from '../src/scheduler/services/scheduler.service';
 import {
   Actor,
@@ -76,6 +76,17 @@ describe('Notifications and the scheduler', () => {
   }
   function post(path: string, body: unknown, token = owner.token) {
     return app.api.post(path, body, { token });
+  }
+
+  /** One period of the education, from 40 days before `moment` to 40 days after. */
+  async function subscribeAround(moment: Date) {
+    await app.data_source.query(
+      `UPDATE subscriptions
+       SET starts_at = CAST($2 AS timestamptz) - interval '40 days',
+           ends_at = CAST($2 AS timestamptz) + interval '40 days'
+       WHERE education_id = $1`,
+      [education_id, moment],
+    );
   }
 
   async function notifications(kind: string): Promise<any[]> {
@@ -167,6 +178,10 @@ describe('Notifications and the scheduler', () => {
     const fifth = noon(`${businessMonth()}-05`);
     const sixth = noon(`${businessMonth()}-06`);
 
+    // Only a subscribed education's debtors are reminded: the period is
+    // stretched over the 5th, which the previous test left outside it.
+    await subscribeAround(fifth);
+
     assert.equal((await scheduler.tick(sixth))?.debt_reminders, 0);
     assert.equal((await scheduler.tick(fifth))?.debt_reminders, 1);
     assert.equal((await scheduler.tick(fifth))?.debt_reminders, 0);
@@ -174,6 +189,19 @@ describe('Notifications and the scheduler', () => {
     const [message] = await notifications('debt');
     assert.equal(message.phone_number, PARENT_PHONE);
     assert.match(message.message, /400 000/);
+  });
+
+  it('reminds nobody for an education whose subscription has run out', async () => {
+    const next_fifth = noon(`${nextMonth(businessMonth())}-05`);
+
+    await app.data_source.query(
+      `UPDATE subscriptions SET ends_at = CAST($2 AS timestamptz) - interval '1 day'
+       WHERE education_id = $1`,
+      [education_id, next_fifth],
+    );
+    assert.equal((await app.get(SchedulerService).tick(next_fifth))?.debt_reminders, 0);
+
+    await subscribeAround(noon(businessDate()));
   });
 
   it("sends nothing once the super admin's master switch is off", async () => {

@@ -185,9 +185,17 @@ export class NotificationsService {
         })
       : [];
     const month = businessMonth(now);
+    // The platform pays for these messages: an education whose subscription
+    // has run out gets none, as it gets nothing else until it pays.
+    const statuses = await this.subscriptions_service.getStatuses(
+      educations.map((education) => education.id),
+      now,
+    );
 
     let sent = 0;
     for (const education of educations) {
+      if (!statuses.get(education.id)?.active) continue;
+
       for (const debtor of await this.balances_service.allDebtors(education.id)) {
         const phone_number = debtor.student.parent_phone ?? debtor.student.phone_number;
         if (!phone_number || !isUzbekMobile(phone_number)) continue;

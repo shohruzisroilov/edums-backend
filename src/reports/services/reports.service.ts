@@ -86,9 +86,12 @@ export class ReportsService {
         [education_id],
       ),
       q<{ count: string }>(
+        // created_at is a zoneless timestamp in the session's zone: made a
+        // timestamptz first, or AT TIME ZONE would read it as Tashkent time.
         `SELECT COUNT(*) AS count FROM leads
          WHERE education_id = $1
-           AND CAST(created_at AT TIME ZONE 'Asia/Tashkent' AS date) BETWEEN $2 AND $3`,
+           AND CAST(CAST(created_at AS timestamptz) AT TIME ZONE 'Asia/Tashkent' AS date)
+             BETWEEN $2 AND $3`,
         [education_id, from, to],
       ),
       q<{ month: string; amount: string }>(
@@ -220,7 +223,9 @@ export class ReportsService {
         [new Date(`${monthStart(months[0])}T00:00:00+05:00`)],
       ) as Promise<Array<{ month: string; amount: string }>>,
       this.data_source.query(
-        `SELECT to_char(created_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') AS month,
+        // Zoneless created_at, as in getDashboard's leads count.
+        `SELECT to_char(CAST(created_at AS timestamptz) AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM')
+             AS month,
            COUNT(*) AS amount
          FROM educations
          WHERE created_at >= $1

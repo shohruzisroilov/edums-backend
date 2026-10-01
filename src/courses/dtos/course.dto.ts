@@ -12,6 +12,7 @@ import {
   Min,
 } from 'class-validator';
 import { trim, trimToNull } from '../../common/dtos/transforms';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateCourseDto {
   @ApiProperty({ example: 'Ingliz tili — Beginner' })
@@ -46,4 +47,4 @@ export class CreateCourseDto {
   is_active?: boolean;
 }
 
-export class UpdateCourseDto extends PartialType(CreateCourseDto) {}
+export class UpdateCourseDto extends PartialType(CreateCourseDto, NULL_IS_A_VALUE) {}

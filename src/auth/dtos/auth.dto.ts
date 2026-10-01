@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   IsNotEmpty,
   IsOptional,
@@ -9,6 +10,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
+import { trim } from '../../common/dtos/transforms';
 import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 
 export class LoginDto {
@@ -103,6 +105,7 @@ export class LoginResponseDto {
 export class UpdateOwnProfileDto {
   @ApiPropertyOptional({ example: 'Ali' })
   @IsOptional()
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -110,6 +113,7 @@ export class UpdateOwnProfileDto {
 
   @ApiPropertyOptional({ example: 'Valiyev' })
   @IsOptional()
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -119,6 +123,20 @@ export class UpdateOwnProfileDto {
   @IsOptional()
   @IsUUID()
   avatar_id?: string | null;
+}
+
+export class PasswordChangedResponseDto {
+  @ApiProperty({ example: true })
+  success: boolean;
+
+  @ApiProperty({ example: 'Password changed' })
+  message: string;
+
+  @ApiProperty({
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+    description: 'Yangi token — eski tokenlar (boshqa qurilmalardagi sessiyalar) endi ishlamaydi',
+  })
+  token: string;
 }
 
 export class ChangeOwnPasswordDto {
@@ -189,18 +207,21 @@ export class ResetForgottenPasswordDto {
 /** Self-service sign-up: a new education with its first user, on a free trial. */
 export class RegisterDto {
   @ApiProperty({ example: 'EDU Group', description: "O'quv markaz nomi" })
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   education_name: string;
 
   @ApiProperty({ example: 'Ali' })
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
   first_name: string;
 
   @ApiProperty({ example: 'Valiyev' })
+  @Transform(trim)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)

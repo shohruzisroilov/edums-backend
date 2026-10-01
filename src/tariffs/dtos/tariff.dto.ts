@@ -10,6 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateTariffDto {
   @ApiProperty({ example: 'Standart' })
@@ -46,6 +47,17 @@ export class CreateTariffDto {
   @IsInt()
   max_users?: number | null;
 
+  @ApiPropertyOptional({
+    example: 15,
+    nullable: true,
+    description: 'Yillik chegirma (%), 0–90; null — tarif yillik sotilmaydi',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(90)
+  yearly_discount_percent?: number | null;
+
   @ApiPropertyOptional({ default: true })
   @IsOptional()
   @IsBoolean()
@@ -57,4 +69,4 @@ export class CreateTariffDto {
   sort_order?: number;
 }
 
-export class UpdateTariffDto extends PartialType(CreateTariffDto) {}
+export class UpdateTariffDto extends PartialType(CreateTariffDto, NULL_IS_A_VALUE) {}

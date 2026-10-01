@@ -10,6 +10,7 @@ import {
 } from 'typeorm';
 import { EducationEntity } from '../../educations/entities/education.entity';
 import { TariffEntity, numericTransformer } from '../../tariffs/entities/tariff.entity';
+import { BillingPeriod } from '../../tariffs/utils/yearly';
 
 export enum PaymentRequestStatus {
   PENDING = 'pending',
@@ -68,11 +69,18 @@ export class PaymentRequestEntity {
   @Column({ name: 'max_students', type: 'int', nullable: true })
   max_students: number | null;
 
+  @ApiProperty({
+    enum: BillingPeriod,
+    example: BillingPeriod.MONTH,
+    description: 'year — yillik (365 kun, chegirmali narx)',
+  })
+  @Column({ type: 'enum', enum: BillingPeriod, default: BillingPeriod.MONTH })
+  period: BillingPeriod;
+
   @ApiProperty({ enum: PaymentRequestStatus })
   @Column({
     type: 'enum',
     enum: PaymentRequestStatus,
-    enumName: 'payment_requests_status_enum',
     default: PaymentRequestStatus.PENDING,
   })
   status: PaymentRequestStatus;

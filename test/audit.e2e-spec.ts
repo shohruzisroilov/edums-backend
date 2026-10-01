@@ -94,7 +94,7 @@ describe('Audit log', () => {
     const tariff = expectStatus(
       await app.api.post(
         '/tariffs',
-        { name: 'Standart', price: 300000, duration_days: 30 },
+        { name: 'Sinov tarifi', price: 300000, duration_days: 30 },
         { token: super_token },
       ),
       201,
