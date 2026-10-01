@@ -14,6 +14,8 @@ export interface AuthTokenPayload {
   type: TokenType;
   /** The tenant. Set for every user token; absent for super admins. */
   education_id?: string;
+  /** Issue time in seconds, added by jsonwebtoken when signing. */
+  iat?: number;
 }
 
 /**

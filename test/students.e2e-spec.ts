@@ -187,6 +187,7 @@ describe('Students, enrolments and leads', () => {
 
       lead_id = lead.id;
       assert.equal(lead.status, 'new');
+      expectStatus(await patch(`/leads/${lead_id}`, { status: 'won' }), 400);
 
       const stats = expectStatus(await get('/leads/stats'), 200).data;
       assert.equal(stats.new, 1);

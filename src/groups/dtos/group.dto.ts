@@ -21,6 +21,7 @@ import { DATE_REGEX, TIME_REGEX } from '../../common/constants';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { trim } from '../../common/dtos/transforms';
 import { GroupStatus } from '../entities/group.entity';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateGroupDto {
   @ApiProperty({ example: 'IELTS-1 (Du-Chor-Ju 14:00)' })
@@ -95,7 +96,7 @@ export class CreateGroupDto {
   status?: GroupStatus;
 }
 
-export class UpdateGroupDto extends PartialType(CreateGroupDto) {}
+export class UpdateGroupDto extends PartialType(CreateGroupDto, NULL_IS_A_VALUE) {}
 
 export class ListGroupsDto extends PaginationDto {
   @ApiPropertyOptional({ description: 'Nomi boyicha qidiruv' })

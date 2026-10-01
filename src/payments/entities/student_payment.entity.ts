@@ -57,7 +57,6 @@ export class StudentPaymentEntity {
   @Column({
     type: 'enum',
     enum: PaymentMethod,
-    enumName: 'student_payments_method_enum',
     default: PaymentMethod.CASH,
   })
   method: PaymentMethod;

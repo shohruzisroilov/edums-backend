@@ -60,7 +60,11 @@ export class PaymentRequestsController {
         action: 'billing.approve',
         entity_id: request.id,
         summary: request.tariff_name,
-        details: { price: request.price, duration_days: request.duration_days },
+        details: {
+          price: request.price,
+          duration_days: request.duration_days,
+          period: request.period,
+        },
       },
     );
 

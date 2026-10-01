@@ -100,4 +100,13 @@ describe('Branches', () => {
     const left = expectStatus(await app.api.get('/branches', { token: owner.token }), 200).data;
     assert.equal(left.length, 1);
   });
+
+  it('opens one room with the first branch, and does not bring deleted rooms back', async () => {
+    const rooms = expectStatus(await app.api.get('/rooms', { token: other_owner.token }), 200).data;
+    assert.equal(rooms.length, 1);
+
+    expectStatus(await app.api.delete(`/rooms/${rooms[0].id}`, { token: other_owner.token }), 200);
+    const after = expectStatus(await app.api.get('/rooms', { token: other_owner.token }), 200).data;
+    assert.equal(after.length, 0);
+  });
 });

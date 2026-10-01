@@ -112,11 +112,30 @@ describe('Payments, balances and attendance', () => {
       assert.equal((await balance(students.d)).charged, 400000);
     });
 
-    it('takes payments only for a group the student was in', async () => {
+    // A payment for a group the student is not in enrols them (the cashbox
+    // takes both at once) — but only where an enrolment itself is allowed.
+    it('refuses a payment that would enrol an archived student', async () => {
+      const branch_id = expectStatus(await get('/branches'), 200).data[0].id;
+      const archived = expectStatus(
+        await post('/students', {
+          branch_id,
+          first_name: 'E',
+          last_name: 'Test',
+          phone_number: '+998900000009',
+          status: 'archived',
+        }),
+        201,
+      ).data.id;
+
       expectStatus(
-        await post('/payments', { student_id: students.a, group_id: other_group_id, amount: 1000 }),
+        await post('/payments', { student_id: archived, group_id: other_group_id, amount: 1000 }),
         400,
       );
+      assert.equal(
+        expectStatus(await get(`/students/${archived}/enrollments`), 200).data.length,
+        0,
+      );
+      assert.equal(expectStatus(await get(`/payments?student_id=${archived}`), 200).count, 0);
     });
 
     it('counts payments towards the balance', async () => {
@@ -235,6 +254,8 @@ describe('Payments, balances and attendance', () => {
 
       const a = month.students.find((row: any) => row.student.id === students.a);
       assert.equal(a.records[today], 'present');
+      // The stays tell the client on which days a student can be marked.
+      assert.deepEqual(a.stays, [{ joined_at: monthStart(last_month), left_at: null }]);
     });
 
     it('overwrites a day marked again', async () => {
@@ -272,6 +293,31 @@ describe('Payments, balances and attendance', () => {
         ),
         400,
       );
+    });
+  });
+
+  describe('leaving', () => {
+    it('stops billing an archived student', async () => {
+      const charged = (await balance(students.a)).charged;
+
+      const student = expectStatus(
+        await patch(`/students/${students.a}`, { status: 'archived' }),
+        200,
+      ).data;
+      assert.deepEqual(student.groups, []);
+
+      const stays = expectStatus(await get(`/students/${students.a}/enrollments`), 200).data;
+      assert.ok(stays.every((stay: any) => stay.left_at === today));
+      // This month is still charged, and no month after it will be.
+      assert.equal((await balance(students.a)).charged, charged);
+    });
+
+    it('closes the stays of a group marked finished', async () => {
+      expectStatus(await patch(`/groups/${group_id}`, { status: 'finished' }), 200);
+
+      assert.equal(expectStatus(await get(`/groups/${group_id}/students`), 200).data.length, 0);
+      // c's stay had not begun yet: it ends where it starts and costs nothing.
+      assert.equal((await balance(students.c)).charged, 0);
     });
   });
 });

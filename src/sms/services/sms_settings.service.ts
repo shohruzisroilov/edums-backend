@@ -67,10 +67,7 @@ export class SmsSettingsService {
     ) {
       throw new BadRequestException('Eskiz rejimi uchun email va parol kerak');
     }
-    if (
-      settings.driver === 'devsms' &&
-      !settings.devsms_token_encrypted
-    ) {
+    if (settings.driver === 'devsms' && !settings.devsms_token_encrypted) {
       throw new BadRequestException('DevSMS rejimi uchun API token kerak');
     }
 

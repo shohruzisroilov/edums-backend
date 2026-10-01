@@ -12,7 +12,7 @@ interface RequestOptions {
 
 /** A thin fetch wrapper: every call resolves, whatever the status. */
 export class TestApi {
-  constructor(private readonly base_url: string) {}
+  constructor(readonly base_url: string) {}
 
   get<T = any>(path: string, options?: RequestOptions) {
     return this.request<T>('GET', path, options);

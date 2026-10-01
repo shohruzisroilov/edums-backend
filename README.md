@@ -7,7 +7,7 @@ NestJS, PostgreSQL va TypeORM asosida qurilgan RESTful API.
 ## 🚀 Ishga tushirish (Setup)
 
 ### 1. Talablar
-- Node.js >= 18
+- Node.js >= 20
 - Docker (PostgreSQL uchun) yoki lokal PostgreSQL
 
 ### 2. `.env` faylini sozlash
@@ -45,8 +45,30 @@ npm run dev
 
 ## 🔑 Standart login ma'lumotlari
 
+Faqat lokal ishlab chiqish uchun (`.env` da `SUPERADMIN_*` berilmagan bo'lsa):
+
 - **Telefon:** `+998901234567`
 - **Parol:** `SuperAdmin@123`
+
+**Seed mavjud super admin'ga tegmaydi** — telefoni, paroli va ochiq
+sessiyalari har deploy'dan keyin ham o'zgarmaydi, `.env` da nima yozilgan
+bo'lishidan qat'i nazar. Seed faqat super admin umuman yo'q bo'lsa uni
+`SUPERADMIN_PHONE_NUMBER` va `SUPERADMIN_PASSWORD` bilan yaratadi
+(production'da ikkalasi shart — standart qiymatlar ishlatilmaydi).
+
+Telefon yoki parolni ataylab almashtirish uchun bir marta
+`SUPERADMIN_RESET=true` bilan `npm run seed:prod` ishga tushiriladi: baza
+`.env` dagi qiymatlarga moslanadi, yangi parol eski sessiyalarni yopadi.
+Keyin bayroqni olib tashlang, aks holda har deploy buni takrorlaydi.
+
+Parol almashtirilganda (o'zi, admin yoki SMS orqali tiklash,
+`SUPERADMIN_RESET` bilan seed) shu paytgacha berilgan tokenlar rad etiladi — boshqa
+qurilmalardagi sessiyalar tugaydi. O'chirilgan yoki faolsizlantirilgan hisob
+tokeni ham darhol ishlamay qoladi.
+
+SMS sozlamalari boshlanishida `console` rejimida bo'ladi. Production'da bu
+rejimda kod yuborilmaydi (503) — ishga tushirgach, super admin panelida
+(`/sms-settings`) Eskiz yoki DevSMS ulanishi kerak.
 
 ---
 

@@ -9,6 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Not, Repository } from 'typeorm';
 import { TariffEntity } from '../entities/tariff.entity';
 import { CreateTariffDto, UpdateTariffDto } from '../dtos/tariff.dto';
+import { yearlyPrice } from '../utils/yearly';
 
 @Injectable()
 export class TariffsService implements OnApplicationBootstrap {
@@ -27,6 +28,7 @@ export class TariffsService implements OnApplicationBootstrap {
           price: 190000,
           duration_days: 30,
           max_students: 100,
+          yearly_discount_percent: 15,
           is_active: true,
           sort_order: 1,
         }),
@@ -36,6 +38,7 @@ export class TariffsService implements OnApplicationBootstrap {
           price: 390000,
           duration_days: 30,
           max_students: 300,
+          yearly_discount_percent: 15,
           is_active: true,
           sort_order: 2,
         }),
@@ -45,6 +48,7 @@ export class TariffsService implements OnApplicationBootstrap {
           price: 690000,
           duration_days: 30,
           max_students: null,
+          yearly_discount_percent: 15,
           is_active: true,
           sort_order: 3,
         }),
@@ -53,16 +57,22 @@ export class TariffsService implements OnApplicationBootstrap {
   }
 
   /** Everything, for the super admin. */
-  findAll(): Promise<TariffEntity[]> {
-    return this.tariff_repository.find({ order: { sort_order: 'ASC', price: 'ASC' } });
+  async findAll(): Promise<TariffEntity[]> {
+    const tariffs = await this.tariff_repository.find({
+      order: { sort_order: 'ASC', price: 'ASC' },
+    });
+
+    return tariffs.map(withYearlyPrice);
   }
 
   /** What a customer may pick: the landing page and the billing page. */
-  findActive(): Promise<TariffEntity[]> {
-    return this.tariff_repository.find({
+  async findActive(): Promise<TariffEntity[]> {
+    const tariffs = await this.tariff_repository.find({
       where: { is_active: true },
       order: { sort_order: 'ASC', price: 'ASC' },
     });
+
+    return tariffs.map(withYearlyPrice);
   }
 
   async findOne(id: string): Promise<TariffEntity> {
@@ -72,7 +82,7 @@ export class TariffsService implements OnApplicationBootstrap {
       throw new NotFoundException(`Tariff with id ${id} not found`);
     }
 
-    return tariff;
+    return withYearlyPrice(tariff);
   }
 
   /** A tariff a customer may buy right now. */
@@ -89,13 +99,16 @@ export class TariffsService implements OnApplicationBootstrap {
   async create(dto: CreateTariffDto): Promise<TariffEntity> {
     await this.assertNameIsFree(dto.name);
 
-    return this.tariff_repository.save(
+    const saved = await this.tariff_repository.save(
       this.tariff_repository.create({
         ...dto,
         description: dto.description ?? null,
         max_students: dto.max_students ?? dto.max_users ?? null,
+        yearly_discount_percent: dto.yearly_discount_percent ?? null,
       }),
     );
+
+    return withYearlyPrice(saved);
   }
 
   async update(id: string, dto: UpdateTariffDto): Promise<TariffEntity> {
@@ -114,7 +127,7 @@ export class TariffsService implements OnApplicationBootstrap {
           : {}),
     });
 
-    return this.tariff_repository.save(tariff);
+    return withYearlyPrice(await this.tariff_repository.save(tariff));
   }
 
   /**
@@ -135,4 +148,11 @@ export class TariffsService implements OnApplicationBootstrap {
       throw new ConflictException('Bu nomdagi tarif allaqachon mavjud');
     }
   }
+}
+
+/** The tariff as the API shows it: with what a year costs. */
+function withYearlyPrice(tariff: TariffEntity): TariffEntity {
+  tariff.yearly_price = yearlyPrice(tariff);
+
+  return tariff;
 }

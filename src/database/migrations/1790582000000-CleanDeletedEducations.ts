@@ -4,7 +4,10 @@ export class CleanDeletedEducations1790582000000 implements MigrationInterface {
   name = 'CleanDeletedEducations1790582000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
-    const targetEduSubquery = `SELECT "id" FROM "educations" WHERE "deleted_at" IS NOT NULL OR "phone_number" = '+998940080473'`;
+    // Only educations already deleted. An earlier version also wiped one live
+    // education by a hard-coded phone number — a one-off for one database that
+    // must not run anywhere else.
+    const targetEduSubquery = `SELECT "id" FROM "educations" WHERE "deleted_at" IS NOT NULL`;
 
     await queryRunner.query(`
       DELETE FROM "attendance"
@@ -34,13 +37,13 @@ export class CleanDeletedEducations1790582000000 implements MigrationInterface {
       DELETE FROM "branches" WHERE "education_id" IN (${targetEduSubquery});
 
       DELETE FROM "salary_payouts"
-      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}) OR "phone_number" = '+998940080473');
+      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}));
 
       DELETE FROM "salary_rates"
-      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}) OR "phone_number" = '+998940080473');
+      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}));
 
       DELETE FROM "user_roles"
-      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}) OR "phone_number" = '+998940080473')
+      WHERE "user_id" IN (SELECT "id" FROM "users" WHERE "education_id" IN (${targetEduSubquery}))
          OR "role_id" IN (SELECT "id" FROM "roles" WHERE "education_id" IN (${targetEduSubquery}));
 
       DELETE FROM "role_permissions"
@@ -49,14 +52,14 @@ export class CleanDeletedEducations1790582000000 implements MigrationInterface {
       DELETE FROM "roles" WHERE "education_id" IN (${targetEduSubquery});
 
       DELETE FROM "users"
-      WHERE "education_id" IN (${targetEduSubquery}) OR "phone_number" = '+998940080473';
+      WHERE "education_id" IN (${targetEduSubquery});
 
       DELETE FROM "lead_forms" WHERE "education_id" IN (${targetEduSubquery});
       DELETE FROM "education_settings" WHERE "education_id" IN (${targetEduSubquery});
       DELETE FROM "subscriptions" WHERE "education_id" IN (${targetEduSubquery});
       DELETE FROM "payment_requests" WHERE "education_id" IN (${targetEduSubquery});
 
-      DELETE FROM "educations" WHERE "deleted_at" IS NOT NULL OR "phone_number" = '+998940080473';
+      DELETE FROM "educations" WHERE "deleted_at" IS NOT NULL;
     `);
   }
 

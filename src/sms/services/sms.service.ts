@@ -14,6 +14,13 @@ import { SmsSettingsService } from './sms_settings.service';
 const ESKIZ_API = 'https://notify.eskiz.uz/api';
 const DEVSMS_API = 'https://devsms.uz/api';
 
+/**
+ * How long one call to a provider may take. Without a limit a provider that
+ * hangs holds the sign-up request open forever — and the scheduler's tick,
+ * which then never finishes, so no reminder goes out until a restart.
+ */
+const PROVIDER_TIMEOUT_MS = 15_000;
+
 /** Sent by the test button: any code works, the template is what matters. */
 const TEST_CODE = '1234';
 
@@ -42,8 +49,16 @@ export class SmsService {
   /**
    * In console mode, or for the designated test phone, returns the fixed code '0000'.
    * When connected to Eskiz or DevSMS, real phone numbers receive actual SMS.
+   *
+   * Never in production: the settings row starts in console mode, and a fixed
+   * code there would let anyone reset any account's password with '0000'.
+   * Production goes through sendCode, which refuses console mode.
    */
   async fixedCodeFor(phone_number: string): Promise<string | null> {
+    if (isProduction()) {
+      return null;
+    }
+
     const settings = await this.settings_service.get();
     if (settings.driver === 'console' || phone_number === TEST_PHONE_NUMBER) {
       return TEST_PHONE_CODE;
@@ -149,32 +164,67 @@ export class SmsService {
 
     // 1-urinish: Agar foydalanuvchi DevSMS Sender (mobil ilova) ulagan bo'lsa,
     // toza matn bilan ("MyService tizimi:"siz) telefondan shablonsiz yuboriladi.
-    try {
-      const deviceRes = await fetch(`${DEVSMS_API}/send_sms.php`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          phone: cleanPhone,
-          type: 'device',
-          message: cleanMessage,
-        }),
-      });
-
-      if (deviceRes.ok) {
-        const payload = (await deviceRes.json()) as { success?: boolean };
-        if (payload.success) {
-          return;
-        }
-      }
-    } catch {
-      // Telefon ulanmagan bo'lsa yoki xato bersa, universal OTP ga o'tiladi
+    if (await this.trySendViaDevSmsDevice(token, cleanPhone, cleanMessage)) {
+      return;
     }
 
     // 2-urinish: Agar telefon ulanmagan bo'lsa, zaxiradagi universal OTP orqali jo'natiladi
     await this.sendDevSmsUniversalOtp(settings, phone_number, code, template_type);
+  }
+
+  /**
+   * DevSMS Sender (the centre's own phone) — true when it took the message.
+   * Not connected, refused or unreachable all mean "use the other route".
+   */
+  private async trySendViaDevSmsDevice(
+    token: string,
+    phone: string,
+    message: string,
+  ): Promise<boolean> {
+    try {
+      const response = await this.postToDevSms(token, { phone, type: 'device', message });
+      if (!response.ok) return false;
+
+      const payload = (await response.json()) as { success?: boolean };
+      return payload.success === true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Sends to DevSMS and turns a refusal into an error with its reason. */
+  private async sendToDevSms(
+    token: string,
+    body: Record<string, unknown>,
+    fallback_error: string,
+  ): Promise<void> {
+    const response = await this.postToDevSms(token, body);
+
+    if (!response.ok) {
+      throw new Error(`DevSMS server xatosi (${response.status}): ${await response.text()}`);
+    }
+
+    const payload = (await response.json()) as {
+      success?: boolean;
+      message?: string;
+      error?: string;
+    };
+
+    if (payload.success === false) {
+      throw new Error(payload.error || payload.message || fallback_error);
+    }
+  }
+
+  private postToDevSms(token: string, body: Record<string, unknown>): Promise<Response> {
+    return fetch(`${DEVSMS_API}/send_sms.php`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+    });
   }
 
   private async sendDevSmsUniversalOtp(
@@ -190,34 +240,17 @@ export class SmsService {
     const token = decryptSecret(settings.devsms_token_encrypted);
     const cleanPhone = phone_number.replace(/^\+/, '');
 
-    const response = await fetch(`${DEVSMS_API}/send_sms.php`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
+    await this.sendToDevSms(
+      token,
+      {
         phone: cleanPhone,
         type: 'universal_otp',
         template_type,
         service_name: 'EDUMS',
         otp_code,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`DevSMS server xatosi (${response.status}): ${await response.text()}`);
-    }
-
-    const payload = (await response.json()) as {
-      success?: boolean;
-      message?: string;
-      error?: string;
-    };
-
-    if (payload.success === false) {
-      throw new Error(payload.error || payload.message || 'DevSMS orqali OTP SMS yuborib bolmadi');
-    }
+      },
+      'DevSMS orqali OTP SMS yuborib bolmadi',
+    );
   }
 
   private async sendViaDevSms(
@@ -233,56 +266,15 @@ export class SmsService {
     const from = settings.devsms_from || '4546';
 
     // Avval bog'langan telefon orqali shablonsiz yuborishga harakat qilamiz
-    try {
-      const deviceRes = await fetch(`${DEVSMS_API}/send_sms.php`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          phone: mobile_phone,
-          type: 'device',
-          message,
-        }),
-      });
-
-      if (deviceRes.ok) {
-        const payload = (await deviceRes.json()) as { success?: boolean };
-        if (payload.success) {
-          return;
-        }
-      }
-    } catch {
-      // Davom etish
+    if (await this.trySendViaDevSmsDevice(token, mobile_phone, message)) {
+      return;
     }
 
-    const response = await fetch(`${DEVSMS_API}/send_sms.php`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        phone: mobile_phone,
-        message,
-        from,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`DevSMS server xatosi (${response.status}): ${await response.text()}`);
-    }
-
-    const payload = (await response.json()) as {
-      success?: boolean;
-      message?: string;
-      error?: string;
-    };
-
-    if (payload.success === false) {
-      throw new Error(payload.error || payload.message || 'DevSMS orqali SMS yuborib bolmadi');
-    }
+    await this.sendToDevSms(
+      token,
+      { phone: mobile_phone, message, from },
+      'DevSMS orqali SMS yuborib bolmadi',
+    );
   }
 
   private async sendViaEskiz(
@@ -355,6 +347,7 @@ export class SmsService {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body,
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
     });
   }
 }

@@ -20,8 +20,6 @@ export class PaymentsService {
   constructor(
     @InjectRepository(StudentPaymentEntity)
     private readonly payment_repository: Repository<StudentPaymentEntity>,
-    @InjectRepository(EnrollmentEntity)
-    private readonly enrollment_repository: Repository<EnrollmentEntity>,
     private readonly students_service: StudentsService,
     private readonly groups_service: GroupsService,
     private readonly enrollments_service: EnrollmentsService,
@@ -86,34 +84,40 @@ export class PaymentsService {
     await this.students_service.findEntity(dto.student_id, access.education_id);
     await this.groups_service.findEntity(dto.group_id, access.education_id);
 
-    const enrolled = await this.enrollment_repository.exists({
-      where: { student_id: dto.student_id, group_id: dto.group_id },
-    });
-    if (!enrolled) {
-      await this.enrollments_service.enroll(
-        dto.group_id,
-        {
+    const paid_at = dto.paid_at ?? businessDate();
+
+    // One transaction: a payment that fails to save leaves no enrolment
+    // behind, which would otherwise start billing the student.
+    const saved_id = await this.payment_repository.manager.transaction(async (manager) => {
+      const enrolled = await manager.exists(EnrollmentEntity, {
+        where: { student_id: dto.student_id, group_id: dto.group_id },
+      });
+      if (!enrolled) {
+        await this.enrollments_service.enroll(
+          dto.group_id,
+          { student_id: dto.student_id, joined_at: paid_at },
+          access.education_id,
+          manager,
+        );
+      }
+
+      const saved = await manager.save(
+        manager.create(StudentPaymentEntity, {
+          education_id: access.education_id,
           student_id: dto.student_id,
-          joined_at: dto.paid_at ?? businessDate(),
-        },
-        access.education_id,
+          group_id: dto.group_id,
+          amount: dto.amount,
+          method: dto.method ?? PaymentMethod.CASH,
+          paid_at,
+          note: dto.note ?? null,
+          received_by_id: access.user_id,
+        }),
       );
-    }
 
-    const saved = await this.payment_repository.save(
-      this.payment_repository.create({
-        education_id: access.education_id,
-        student_id: dto.student_id,
-        group_id: dto.group_id,
-        amount: dto.amount,
-        method: dto.method ?? PaymentMethod.CASH,
-        paid_at: dto.paid_at ?? businessDate(),
-        note: dto.note ?? null,
-        received_by_id: access.user_id,
-      }),
-    );
+      return saved.id;
+    });
 
-    return this.findOne(saved.id, access.education_id);
+    return this.findOne(saved_id, access.education_id);
   }
 
   async findOne(id: string, education_id: string): Promise<StudentPaymentResponseDto> {

@@ -24,7 +24,7 @@ export class SalaryRateEntity {
   @Column({ type: 'uuid' })
   education_id: string;
 
-  @Column({ type: 'enum', enum: SalaryRateType, enumName: 'salary_rates_type_enum' })
+  @Column({ type: 'enum', enum: SalaryRateType })
   type: SalaryRateType;
 
   /** So'm for fixed and per_student, percent (0–100) for percent. */

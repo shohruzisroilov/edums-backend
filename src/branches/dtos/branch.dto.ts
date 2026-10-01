@@ -3,6 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { PHONE_NUMBER_REGEX } from '../../common/constants';
 import { trim, trimToNull } from '../../common/dtos/transforms';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateBranchDto {
   @ApiProperty({ example: 'Chilonzor filiali' })
@@ -31,4 +32,4 @@ export class CreateBranchDto {
   is_active?: boolean;
 }
 
-export class UpdateBranchDto extends PartialType(CreateBranchDto) {}
+export class UpdateBranchDto extends PartialType(CreateBranchDto, NULL_IS_A_VALUE) {}

@@ -56,4 +56,14 @@ describe('Platform settings', () => {
     assert.equal(billing.subscription.days_left, 14);
     assert.equal(billing.payment_instructions, instructions);
   });
+
+  it('keeps a 7-day trial as set', async () => {
+    expectStatus(
+      await app.api.patch('/platform-settings', { trial_days: 7 }, { token: super_token }),
+      200,
+    );
+
+    const settings = expectStatus(await app.api.get('/platform-settings/public'), 200).data;
+    assert.equal(settings.trial_days, 7);
+  });
 });

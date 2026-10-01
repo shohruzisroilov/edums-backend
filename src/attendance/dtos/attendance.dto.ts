@@ -55,9 +55,24 @@ class PersonDto {
   last_name: string;
 }
 
+/** One stay of the student in the group that touches the month. */
+export class AttendanceStayDto {
+  @ApiProperty({ example: '2026-10-15' })
+  joined_at: string;
+
+  @ApiProperty({ example: null, nullable: true })
+  left_at: string | null;
+}
+
 export class GroupAttendanceRowDto {
   @ApiProperty({ type: PersonDto })
   student: PersonDto;
+
+  @ApiProperty({
+    type: [AttendanceStayDto],
+    description: 'Shu oyga tegadigan davrlari — belgi faqat shu kunlarga qoyiladi',
+  })
+  stays: AttendanceStayDto[];
 
   @ApiProperty({
     example: { '2026-10-05': 'present', '2026-10-07': 'absent' },

@@ -20,8 +20,13 @@ export async function configureApp(app: NestExpressApplication): Promise<string>
   // /ab/cd/file.png is reachable at /uploads/ab/cd/file.png.
   const upload_root = getUploadRoot();
   await fs.mkdir(upload_root, { recursive: true });
-  // dotfiles: 'deny' keeps the .tmp staging directory unreachable.
-  app.useStaticAssets(upload_root, { prefix: UPLOAD_URL_PREFIX, dotfiles: 'deny' });
+  // dotfiles: 'deny' keeps the .tmp staging directory unreachable; nosniff
+  // stops a browser from reading a picture's bytes as anything but a picture.
+  app.useStaticAssets(upload_root, {
+    prefix: UPLOAD_URL_PREFIX,
+    dotfiles: 'deny',
+    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

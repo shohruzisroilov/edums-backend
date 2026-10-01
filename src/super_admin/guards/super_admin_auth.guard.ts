@@ -2,10 +2,13 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import * as jwt from 'jsonwebtoken';
 import { getJwtSecret } from '../../config/env.config';
 import { SuperAdminTokenPayload } from '../dtos/super_admin.dto';
+import { SuperAdminSessionService } from '../services/super_admin_session.service';
 
 @Injectable()
 export class SuperAdminAuthGuard implements CanActivate {
-  canActivate(context: ExecutionContext): boolean {
+  constructor(private readonly session_service: SuperAdminSessionService) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
     const auth_header: string | undefined = request.headers.authorization;
 
@@ -15,9 +18,9 @@ export class SuperAdminAuthGuard implements CanActivate {
 
     const token = auth_header.slice('Bearer '.length).trim();
 
-    let decoded: SuperAdminTokenPayload;
+    let decoded: SuperAdminTokenPayload & { iat?: number };
     try {
-      decoded = jwt.verify(token, getJwtSecret()) as SuperAdminTokenPayload;
+      decoded = jwt.verify(token, getJwtSecret()) as SuperAdminTokenPayload & { iat?: number };
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
@@ -27,6 +30,8 @@ export class SuperAdminAuthGuard implements CanActivate {
     if (decoded.type !== 'super_admin') {
       throw new UnauthorizedException('Invalid token type');
     }
+
+    await this.session_service.assertUsable(decoded);
 
     request.user = decoded;
     return true;

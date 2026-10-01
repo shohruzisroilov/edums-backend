@@ -12,6 +12,7 @@ import { PHONE_NUMBER_REGEX } from '../../common/constants';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { UserProfileDto } from '../../users/dtos/user.dto';
 import { EducationStatus } from '../entities/education.entity';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
 export class CreateEducationDto {
   @ApiProperty({ example: 'EDU Group' })
@@ -38,7 +39,7 @@ export class CreateEducationDto {
   status?: EducationStatus;
 }
 
-export class UpdateEducationDto extends PartialType(CreateEducationDto) {}
+export class UpdateEducationDto extends PartialType(CreateEducationDto, NULL_IS_A_VALUE) {}
 
 export class ListEducationsDto extends PaginationDto {
   @ApiPropertyOptional({ description: 'Nomi yoki telefon bo‘yicha qidiruv' })

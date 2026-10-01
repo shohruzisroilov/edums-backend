@@ -4,12 +4,22 @@ import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { SubscriptionStatusDto } from '../../subscriptions/dtos/subscription.dto';
 import { SubscriptionEntity } from '../../subscriptions/entities/subscription.entity';
 import { TariffEntity } from '../../tariffs/entities/tariff.entity';
+import { BillingPeriod } from '../../tariffs/utils/yearly';
 import { PaymentRequestEntity, PaymentRequestStatus } from '../entities/payment_request.entity';
 
 export class CreatePaymentRequestDto {
   @ApiProperty({ format: 'uuid', description: 'GET /api/billing dagi faol tariflardan biri' })
   @IsUUID()
   tariff_id: string;
+
+  @ApiPropertyOptional({
+    enum: BillingPeriod,
+    default: BillingPeriod.MONTH,
+    description: 'year — bir yil (365 kun), tarifning yillik chegirmasi bilan',
+  })
+  @IsOptional()
+  @IsEnum(BillingPeriod)
+  period?: BillingPeriod;
 }
 
 export class RejectPaymentRequestDto {

@@ -17,6 +17,7 @@ import {
   ApiDataResponse,
   ApiErrorResponses,
 } from '../../common/decorators/api_response.decorator';
+import { ActiveAccountGuard } from '../../common/guards/active_account.guard';
 import { JwtAuthGuard } from '../../common/guards/jwt_auth.guard';
 import { AuthTokenPayload } from '../../common/types/auth.types';
 import { UploadsService } from '../services/uploads.service';
@@ -31,7 +32,7 @@ import { UploadFileBodyDto, UploadResultDto } from '../dtos/upload.dto';
 @ApiTags('Uploads')
 @ApiBearerAuth(BEARER_AUTH_NAME)
 @ApiAuthErrors()
-@UseGuards(JwtAuthGuard)
+@UseGuards(JwtAuthGuard, ActiveAccountGuard)
 @Controller('uploads')
 export class UploadsController {
   constructor(private readonly uploads_service: UploadsService) {}

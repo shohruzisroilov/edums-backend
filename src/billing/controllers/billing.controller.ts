@@ -65,16 +65,20 @@ export class BillingController {
       'Kutilayotgan eski sorov bolsa, u bekor qilinib yangisi bilan almashtiriladi.',
   })
   @ApiDataResponse(PaymentRequestEntity, { status: 201 })
-  @ApiErrorResponses([400, 'Tarif sotilmaydi'])
+  @ApiErrorResponses([400, 'Tarif sotilmaydi yoki yillik sotilmaydi'])
   async createRequest(@Body() dto: CreatePaymentRequestDto, @CurrentAccess() access: ActorAccess) {
-    const request = await this.billing_service.createRequest(access, dto.tariff_id);
+    const request = await this.billing_service.createRequest(access, dto.tariff_id, dto.period);
     await this.audit_service.record(
       { access },
       {
         action: 'billing.request',
         entity_id: request.id,
         summary: request.tariff_name,
-        details: { price: request.price, duration_days: request.duration_days },
+        details: {
+          price: request.price,
+          duration_days: request.duration_days,
+          period: request.period,
+        },
       },
     );
 

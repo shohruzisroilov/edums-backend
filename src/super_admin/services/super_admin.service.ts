@@ -33,7 +33,10 @@ export class SuperAdminService {
     const { phone_number, password } = login_dto;
     const normalized_phone = normalizePhone(phone_number);
 
-    await this.login_attempts_service.assertNotLocked('super_admin', phone_number);
+    // Counted by the normalized number: keyed on the raw input, every other
+    // spelling of the same phone ("90 123-45-67", "998901234567") would get
+    // a fresh set of guesses and the lock would never hold.
+    await this.login_attempts_service.assertNotLocked('super_admin', normalized_phone);
 
     const super_admin = await this.super_admin_repository.findOne({
       where: [{ phone_number }, { phone_number: normalized_phone }],
@@ -42,7 +45,7 @@ export class SuperAdminService {
     // The password is checked before the active flag, so that "inactive" is
     // only ever told to someone who already knows the password.
     if (!super_admin || !(await bcrypt.compare(password, super_admin.password))) {
-      await this.login_attempts_service.recordFailure('super_admin', phone_number);
+      await this.login_attempts_service.recordFailure('super_admin', normalized_phone);
       throw new UnauthorizedException('Invalid phone number or password');
     }
 
@@ -50,7 +53,11 @@ export class SuperAdminService {
       throw new UnauthorizedException('Superadmin account is inactive');
     }
 
-    await this.login_attempts_service.clear(phone_number);
+    await this.login_attempts_service.clear(normalized_phone);
+    // /auth/login, tried first by the login page, counts the number as typed.
+    if (phone_number !== normalized_phone) {
+      await this.login_attempts_service.clear(phone_number);
+    }
 
     const payload: SuperAdminTokenPayload = {
       id: super_admin.id,

@@ -22,8 +22,6 @@ export class RolesService {
   ) {}
 
   async findAll(query: ListRolesDto, access: ActorAccess): Promise<RoleResponseDto[]> {
-    await this.ensureDefaultRolesExist(access.education_id);
-
     const qb = this.role_repository
       .createQueryBuilder('role')
       .leftJoinAndSelect('role.permissions', 'permission')
@@ -117,6 +115,7 @@ export class RolesService {
   /**
    * Opens default roles (Owner, O'qituvchi, Administrator, Menejer) for a freshly created education.
    * Takes the caller's EntityManager so it lands in the same transaction as the education row.
+   * Only here, never on reading the list: roles the education deleted must stay deleted.
    */
   async createOwnerRole(manager: EntityManager, education_id: string): Promise<RoleEntity> {
     const repository = manager.getRepository(RoleEntity);
@@ -136,27 +135,17 @@ export class RolesService {
     return owner_role;
   }
 
-  /**
-   * Ensures that standard default non-system roles (O'qituvchi, Administrator, Menejer)
-   * exist for an education.
-   */
-  async ensureDefaultRolesExist(education_id: string): Promise<void> {
-    const nonSystemCount = await this.role_repository.count({
-      where: { education_id, is_system: false },
-    });
-
-    if (nonSystemCount === 0) {
-      await this.createDefaultNonSystemRoles(this.role_repository.manager, education_id);
-    }
-  }
-
-  private async createDefaultNonSystemRoles(manager: EntityManager, education_id: string): Promise<void> {
+  private async createDefaultNonSystemRoles(
+    manager: EntityManager,
+    education_id: string,
+  ): Promise<void> {
     const repository = manager.getRepository(RoleEntity);
 
     const default_roles = [
       {
         name: "O'qituvchi",
-        description: "O'qituvchi uchun standart ruxsatlar (kurslar, guruhlar, o'quvchilar, davomat)",
+        description:
+          "O'qituvchi uchun standart ruxsatlar (kurslar, guruhlar, o'quvchilar, davomat)",
         permissions: [
           'courses.view',
           'groups.view',
@@ -167,7 +156,8 @@ export class RolesService {
       },
       {
         name: 'Administrator',
-        description: "Resepshn va administrator (lidlar, o'quvchilar, guruhlar va to'lovlarni qabul qilish)",
+        description:
+          "Resepshn va administrator (lidlar, o'quvchilar, guruhlar va to'lovlarni qabul qilish)",
         permissions: [
           'leads.view',
           'leads.create',
@@ -187,7 +177,8 @@ export class RolesService {
       },
       {
         name: 'Menejer',
-        description: "Bosh menejer (barcha operatsion boshqaruv, moliya, xodimlar, xarajatlar va hisobotlar)",
+        description:
+          'Bosh menejer (barcha operatsion boshqaruv, moliya, xodimlar, xarajatlar va hisobotlar)',
         permissions: [
           'users.view',
           'users.create',

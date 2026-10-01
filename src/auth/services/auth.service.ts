@@ -62,7 +62,7 @@ export class AuthService {
 
     return {
       success: true,
-      token: jwt.sign(payload, getJwtSecret(), { expiresIn: getJwtExpiresIn() }),
+      token: this.signToken(user),
       user: await this.getProfile(user.id),
     };
   }
@@ -76,8 +76,26 @@ export class AuthService {
     return this.toAuthUser(await this.users_service.updateOwnProfile(id, changes));
   }
 
-  changePassword(id: string, current: string, next: string): Promise<void> {
-    return this.users_service.changeOwnPassword(id, current, next);
+  /**
+   * Changing the password ends every other session (their tokens predate the
+   * change); this one goes on with the fresh token returned here.
+   */
+  async changePassword(id: string, current: string, next: string): Promise<string> {
+    await this.users_service.changeOwnPassword(id, current, next);
+    const user = await this.users_service.findOwnProfile(id);
+
+    return this.signToken(user);
+  }
+
+  private signToken(user: Pick<UserEntity, 'id' | 'phone_number' | 'education_id'>): string {
+    const payload: AuthTokenPayload = {
+      id: user.id,
+      phone_number: user.phone_number,
+      type: 'user',
+      education_id: user.education_id,
+    };
+
+    return jwt.sign(payload, getJwtSecret(), { expiresIn: getJwtExpiresIn() });
   }
 
   private async toAuthUser(user: UserEntity): Promise<AuthUserDto> {

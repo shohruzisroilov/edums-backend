@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -15,12 +16,13 @@ import { PHONE_NUMBER_REGEX } from '../../common/constants';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { trim, trimToNull } from '../../common/dtos/transforms';
 import { LeadSource, LeadStatus } from '../entities/lead.entity';
+import { NULL_IS_A_VALUE } from '../../common/dtos/partial';
 
+/** `won` is left out: it is reached only by converting the lead into a student. */
 export const EDITABLE_LEAD_STATUSES = [
   LeadStatus.NEW,
   LeadStatus.CONTACTED,
   LeadStatus.TRIAL,
-  LeadStatus.WON,
   LeadStatus.LOST,
 ] as const;
 
@@ -48,9 +50,13 @@ export class CreateLeadDto {
   @IsEnum(LeadSource)
   source?: LeadSource;
 
-  @ApiPropertyOptional({ enum: LeadStatus, default: LeadStatus.NEW })
+  @ApiPropertyOptional({
+    enum: EDITABLE_LEAD_STATUSES,
+    default: LeadStatus.NEW,
+    description: 'won — faqat /convert orqali',
+  })
   @IsOptional()
-  @IsEnum(LeadStatus)
+  @IsIn(EDITABLE_LEAD_STATUSES, { message: 'status must be one of: new, contacted, trial, lost' })
   status?: LeadStatus;
 
   @ApiPropertyOptional({ format: 'uuid', nullable: true })
@@ -63,7 +69,11 @@ export class CreateLeadDto {
   @IsUUID()
   course_id?: string | null;
 
-  @ApiPropertyOptional({ example: '2026-10-15', nullable: true, description: 'Keyingi qongiroq sanasi (YYYY-MM-DD)' })
+  @ApiPropertyOptional({
+    example: '2026-10-15',
+    nullable: true,
+    description: 'Keyingi qongiroq sanasi (YYYY-MM-DD)',
+  })
   @IsOptional()
   @Transform(trimToNull)
   @IsString()
@@ -78,7 +88,7 @@ export class CreateLeadDto {
   note?: string | null;
 }
 
-export class UpdateLeadDto extends PartialType(CreateLeadDto) {}
+export class UpdateLeadDto extends PartialType(CreateLeadDto, NULL_IS_A_VALUE) {}
 
 export class ListLeadsDto extends PaginationDto {
   @ApiPropertyOptional({ description: 'Ism yoki telefon' })

@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ActorAccess, AuthTokenPayload } from '../../common/types/auth.types';
+import { issuedBeforePasswordChange } from '../../common/utils/tokens';
 import { EducationStatus } from '../../educations/entities/education.entity';
 import {
   ALL_PERMISSIONS,
@@ -55,6 +56,11 @@ export class AccessService {
     // reacts to 401 by dropping the session.
     if (!user || !user.is_active) {
       throw new UnauthorizedException('Hisob topilmadi yoki faol emas');
+    }
+
+    // A changed password ends every session opened with the old one.
+    if (issuedBeforePasswordChange(actor.iat, user.password_changed_at)) {
+      throw new UnauthorizedException('Parol almashtirilgan — qaytadan kiring');
     }
 
     if (!user.education || user.education.status !== EducationStatus.ACTIVE) {

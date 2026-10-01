@@ -6,6 +6,7 @@ import { ActorAccess } from '../../common/types/auth.types';
 import { PlatformSettingsService } from '../../platform_settings/services/platform_settings.service';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
 import { TariffsService } from '../../tariffs/services/tariffs.service';
+import { BillingPeriod, YEAR_DAYS, yearlyPrice } from '../../tariffs/utils/yearly';
 import { PaymentRequestEntity, PaymentRequestStatus } from '../entities/payment_request.entity';
 import { BillingOverviewDto, ListPaymentRequestsDto } from '../dtos/billing.dto';
 
@@ -48,8 +49,20 @@ export class BillingService {
    * another tariff replaces the previous one instead of piling them up for
    * the super admin to untangle.
    */
-  async createRequest(access: ActorAccess, tariff_id: string): Promise<PaymentRequestEntity> {
+  async createRequest(
+    access: ActorAccess,
+    tariff_id: string,
+    period: BillingPeriod = BillingPeriod.MONTH,
+  ): Promise<PaymentRequestEntity> {
     const tariff = await this.tariffs_service.findPurchasable(tariff_id);
+
+    // A year is priced and timed by the request itself, so the paid period
+    // opened on approval is a full year whatever the tariff's own period is.
+    const yearly = period === BillingPeriod.YEAR;
+    const price = yearly ? yearlyPrice(tariff) : tariff.price;
+    if (price === null) {
+      throw new BadRequestException('Bu tarif yillik sotilmaydi');
+    }
 
     await this.request_repository.update(
       { education_id: access.education_id, status: PaymentRequestStatus.PENDING },
@@ -61,9 +74,10 @@ export class BillingService {
         education_id: access.education_id,
         tariff_id: tariff.id,
         tariff_name: tariff.name,
-        price: tariff.price,
-        duration_days: tariff.duration_days,
+        price,
+        duration_days: yearly ? YEAR_DAYS : tariff.duration_days,
         max_students: tariff.max_students,
+        period,
         status: PaymentRequestStatus.PENDING,
         requested_by_id: access.user_id,
       }),

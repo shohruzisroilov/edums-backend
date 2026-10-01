@@ -44,32 +44,31 @@ export class SmsCodesService {
     const fixed_code = await this.sms_service.fixedCodeFor(phone_number);
 
     if (this.in_flight.has(phone_number)) {
-      throw new HttpException(
-        'SMS yuborilmoqda, iltimos kuting',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw new HttpException('SMS yuborilmoqda, iltimos kuting', HttpStatus.TOO_MANY_REQUESTS);
     }
 
-    if (!fixed_code) {
-      if (ip && !this.isLocalIp(ip)) {
-        const short_ok = this.per_ip_short.take(ip);
-        const hour_ok = this.per_ip_hour.take(ip);
-        if (!short_ok || !hour_ok) {
-          throw new HttpException(
-            'Ushbu qurilmadan juda kop SMS sorovi yuborildi — birozdan keyin qayta urinib koring',
-            HttpStatus.TOO_MANY_REQUESTS,
-          );
-        }
-      }
-
-      await this.assertNotThrottled(phone_number);
-    }
-
+    // Claimed before the first await below: checking and claiming with an
+    // await in between would let two simultaneous requests both pass.
     this.in_flight.add(phone_number);
     try {
+      if (!fixed_code) {
+        if (ip && !this.isLocalIp(ip)) {
+          const short_ok = this.per_ip_short.take(ip);
+          const hour_ok = this.per_ip_hour.take(ip);
+          if (!short_ok || !hour_ok) {
+            throw new HttpException(
+              'Ushbu qurilmadan juda kop SMS sorovi yuborildi — birozdan keyin qayta urinib koring',
+              HttpStatus.TOO_MANY_REQUESTS,
+            );
+          }
+        }
+
+        await this.assertNotThrottled(phone_number);
+      }
+
       const code = fixed_code ?? String(randomInt(0, 10_000)).padStart(4, '0');
 
-      await this.code_repository.save(
+      const record = await this.code_repository.save(
         this.code_repository.create({
           phone_number,
           purpose,
@@ -79,7 +78,14 @@ export class SmsCodesService {
       );
 
       if (!fixed_code) {
-        await this.sms_service.sendCode(phone_number, code, purpose);
+        try {
+          await this.sms_service.sendCode(phone_number, code, purpose);
+        } catch (error) {
+          // A code that never left must not count towards the resend wait
+          // and the hourly limit, or the user is blocked for nothing.
+          await this.code_repository.delete(record.id);
+          throw error;
+        }
       }
 
       return {
@@ -120,7 +126,16 @@ export class SmsCodesService {
       throw new BadRequestException('Kod notogri');
     }
 
-    await this.code_repository.update(record.id, { consumed_at: new Date() });
+    // Conditional, so two requests racing with the same right code cannot
+    // both get through: only the one that flips consumed_at wins.
+    const { affected } = await this.code_repository.update(
+      { id: record.id, consumed_at: IsNull() },
+      { consumed_at: new Date() },
+    );
+
+    if (!affected) {
+      throw new BadRequestException('Kod eskirgan — yangisini yuboring');
+    }
   }
 
   /**

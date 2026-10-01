@@ -25,6 +25,11 @@ export class SuperAdminEntity {
   @Column({ type: 'boolean', default: true })
   is_active: boolean;
 
+  /** Tokens issued before this moment are refused (see issuedBeforePasswordChange). */
+  @ApiHideProperty()
+  @Column({ type: 'timestamptz', nullable: true })
+  password_changed_at: Date | null;
+
   @ApiProperty()
   @CreateDateColumn()
   created_at: Date;

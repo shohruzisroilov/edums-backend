@@ -5,8 +5,19 @@ import * as path from 'path';
 /** Public URL prefix the files are served under (see useStaticAssets in main.ts). */
 export const UPLOAD_URL_PREFIX = '/uploads';
 
-/** Only pictures are uploaded today: user avatars and education logos. */
-export const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+/**
+ * Only pictures are uploaded today: user avatars and education logos. The
+ * stored file's extension comes from here, never from the uploaded name: a
+ * "photo" called page.html would otherwise be served back as a web page.
+ */
+const EXTENSION_BY_MIME_TYPE: Record<string, string> = {
+  'image/jpeg': '.jpg',
+  'image/png': '.png',
+  'image/webp': '.webp',
+  'image/gif': '.gif',
+};
+
+export const ALLOWED_MIME_TYPES = Object.keys(EXTENSION_BY_MIME_TYPE);
 
 /**
  * Incoming files land here first so their content can be hashed before the
@@ -40,11 +51,8 @@ export function buildTempFilename(): string {
  * same bytes always produce the same location. Nesting keeps any single
  * directory small — a folder with 100k entries is slow on most file systems.
  */
-export function buildStoredPath(hash: string, original_name: string): string {
-  const extension = path
-    .extname(original_name)
-    .toLowerCase()
-    .replace(/[^.a-z0-9]/g, '');
+export function buildStoredPath(hash: string, mime_type: string): string {
+  const extension = EXTENSION_BY_MIME_TYPE[mime_type] ?? '';
 
   return `/${hash.slice(0, 2)}/${hash.slice(2, 4)}/${hash}${extension}`;
 }
