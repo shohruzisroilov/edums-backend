@@ -73,63 +73,80 @@ export class ReportsService {
       marked_today_rows,
     ] = await Promise.all([
       q<{ active: string; joined: string; left: string }>(
+        // A teacher's active students are the ones in their groups now.
         `SELECT
            (SELECT COUNT(*) FROM students s WHERE s.education_id = $1 AND s.status = 'active'
-            ${!isOwner ? `AND EXISTS (SELECT 1 FROM group_students gs JOIN groups g ON g.id = gs.group_id WHERE gs.student_id = s.id AND g.teacher_id = '${access.user_id}')` : ''}) AS active,
+            ${!isOwner ? `AND EXISTS (SELECT 1 FROM group_students gs JOIN groups g ON g.id = gs.group_id WHERE gs.student_id = s.id AND gs.left_at IS NULL AND g.teacher_id = $4)` : ''}) AS active,
            (SELECT COUNT(DISTINCT gs.student_id) FROM group_students gs
              ${!isOwner ? `JOIN groups g ON g.id = gs.group_id` : ''}
              WHERE gs.education_id = $1 AND gs.joined_at BETWEEN $2 AND $3
-             ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}) AS joined,
+             ${!isOwner ? `AND g.teacher_id = $4` : ''}) AS joined,
            (SELECT COUNT(DISTINCT gs.student_id) FROM group_students gs
              ${!isOwner ? `JOIN groups g ON g.id = gs.group_id` : ''}
              WHERE gs.education_id = $1 AND gs.left_at BETWEEN $2 AND $3
-             ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}) AS left`,
-        [education_id, from, to],
+             ${!isOwner ? `AND g.teacher_id = $4` : ''}) AS left`,
+        isOwner ? [education_id, from, to] : [education_id, from, to, access.user_id],
       ),
       q<{ active: string }>(
-        `SELECT COUNT(*) AS active FROM groups WHERE education_id = $1 AND status = 'active' ${!isOwner ? `AND teacher_id = '${access.user_id}'` : ''}`,
-        [education_id],
+        `SELECT COUNT(*) AS active FROM groups WHERE education_id = $1 AND status = 'active' ${!isOwner ? `AND teacher_id = $2` : ''}`,
+        isOwner ? [education_id] : [education_id, access.user_id],
       ),
-      isOwner ? q<{ status: string; count: string }>(
-        `SELECT status, COUNT(*) AS count FROM leads WHERE education_id = $1 GROUP BY status`,
-        [education_id],
-      ) : Promise.resolve([]),
-      isOwner ? q<{ count: string }>(
-        // created_at is a zoneless timestamp in the session's zone: made a
-        // timestamptz first, or AT TIME ZONE would read it as Tashkent time.
-        `SELECT COUNT(*) AS count FROM leads
+      isOwner
+        ? q<{ status: string; count: string }>(
+            `SELECT status, COUNT(*) AS count FROM leads WHERE education_id = $1 GROUP BY status`,
+            [education_id],
+          )
+        : Promise.resolve([]),
+      isOwner
+        ? q<{ count: string }>(
+            // created_at is a zoneless timestamp in the session's zone: made a
+            // timestamptz first, or AT TIME ZONE would read it as Tashkent time.
+            `SELECT COUNT(*) AS count FROM leads
          WHERE education_id = $1
            AND CAST(CAST(created_at AS timestamptz) AT TIME ZONE '${businessTimeZone()}' AS date)
              BETWEEN $2 AND $3`,
-        [education_id, from, to],
-      ) : Promise.resolve([{ count: '0' }]),
-      isOwner ? q<{ month: string; amount: string }>(
-        `SELECT to_char(paid_at, 'YYYY-MM') AS month, SUM(amount) AS amount
+            [education_id, from, to],
+          )
+        : Promise.resolve([{ count: '0' }]),
+      isOwner
+        ? q<{ month: string; amount: string }>(
+            `SELECT to_char(paid_at, 'YYYY-MM') AS month, SUM(amount) AS amount
          FROM student_payments
          WHERE education_id = $1 AND paid_at >= $2 AND deleted_at IS NULL
          GROUP BY 1`,
-        [education_id, monthStart(months[0])],
-      ) : Promise.resolve([]),
-      isOwner ? this.balances_service.getTotalDebt(education_id) : Promise.resolve({ debt: 0, debtors: 0 }),
+            [education_id, monthStart(months[0])],
+          )
+        : Promise.resolve([]),
+      isOwner
+        ? this.balances_service.getTotalDebt(education_id)
+        : Promise.resolve({ debt: 0, debtors: 0 }),
       q<{ status: string; count: string }>(
         `SELECT a.status, COUNT(*) AS count FROM attendance a
          ${!isOwner ? 'JOIN groups g ON g.id = a.group_id' : ''}
          WHERE a.education_id = $1 AND a.date BETWEEN $2 AND $3
-         ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}
+         ${!isOwner ? `AND g.teacher_id = $4` : ''}
          GROUP BY a.status`,
-        [education_id, addDays(today, -(ATTENDANCE_DAYS - 1)), today],
+        [
+          education_id,
+          addDays(today, -(ATTENDANCE_DAYS - 1)),
+          today,
+          ...(isOwner ? [] : [access.user_id]),
+        ],
       ),
       this.groups_service.findSchedule({}, access),
-      isOwner ? q<{ month: string; amount: string }>(
-        `SELECT to_char(spent_at, 'YYYY-MM') AS month, SUM(amount) AS amount
+      isOwner
+        ? q<{ month: string; amount: string }>(
+            `SELECT to_char(spent_at, 'YYYY-MM') AS month, SUM(amount) AS amount
          FROM expenses
          WHERE education_id = $1 AND spent_at >= $2
          GROUP BY 1`,
-        [education_id, monthStart(months[0])],
-      ) : Promise.resolve([]),
+            [education_id, monthStart(months[0])],
+          )
+        : Promise.resolve([]),
       // Owners are left out of staff: the first step is adding someone else.
-      isOwner ? q<Record<keyof DashboardSetupDto, string>>(
-        `SELECT
+      isOwner
+        ? q<Record<keyof DashboardSetupDto, string>>(
+            `SELECT
            (SELECT COUNT(*) FROM branches WHERE education_id = $1) AS branches,
            (SELECT COUNT(*) FROM rooms WHERE education_id = $1) AS rooms,
            (SELECT COUNT(*) FROM courses WHERE education_id = $1) AS courses,
@@ -142,14 +159,25 @@ export class ReportsService {
            (SELECT COUNT(*) FROM groups WHERE education_id = $1) AS groups,
            (SELECT COUNT(*) FROM students WHERE education_id = $1) AS students,
            (SELECT COUNT(*) FROM student_payments WHERE education_id = $1 AND deleted_at IS NULL) AS payments`,
-        [education_id],
-      ) : Promise.resolve([{ branches: '0', rooms: '0', courses: '0', staff: '0', groups: '0', students: '0', payments: '0' }]),
+            [education_id],
+          )
+        : Promise.resolve([
+            {
+              branches: '0',
+              rooms: '0',
+              courses: '0',
+              staff: '0',
+              groups: '0',
+              students: '0',
+              payments: '0',
+            },
+          ]),
       q<{ group_id: string }>(
         `SELECT DISTINCT a.group_id FROM attendance a
          ${!isOwner ? 'JOIN groups g ON g.id = a.group_id' : ''}
          WHERE a.education_id = $1 AND a.date = $2
-         ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}`,
-        [education_id, today],
+         ${!isOwner ? `AND g.teacher_id = $3` : ''}`,
+        isOwner ? [education_id, today] : [education_id, today, access.user_id],
       ),
     ]);
 

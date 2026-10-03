@@ -12,8 +12,9 @@ import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
-import { closeOpenEnrollments } from '../../groups/services/groups.service';
+import { closeOpenEnrollments, seesAll } from '../../groups/services/groups.service';
 import { studentBalances } from '../../payments/services/balances.service';
+import { PermissionKey } from '../../permissions/permissions.catalog';
 import {
   CreateStudentDto,
   ListStudentsDto,
@@ -22,6 +23,13 @@ import {
 } from '../dtos/student.dto';
 import { EnrollmentEntity } from '../entities/enrollment.entity';
 import { StudentEntity, StudentStatus } from '../entities/student.entity';
+
+/** A student who has been in one of :user_id's groups — the *_own scope. */
+const TAUGHT_BY_USER = `EXISTS (
+  SELECT 1 FROM group_students gs
+  JOIN groups g ON g.id = gs.group_id
+  WHERE gs.student_id = student.id AND g.teacher_id = :user_id
+)`;
 
 @Injectable()
 export class StudentsService {
@@ -49,15 +57,8 @@ export class StudentsService {
       .leftJoinAndSelect('student.branch', 'branch')
       .where('student.education_id = :education_id', { education_id });
 
-    if (!access.is_owner && access.permissions && !access.permissions.has('students.view')) {
-      qb.andWhere(
-        `EXISTS (
-           SELECT 1 FROM group_students gs 
-           JOIN groups g ON g.id = gs.group_id 
-           WHERE gs.student_id = student.id AND g.teacher_id = :user_id
-         )`,
-        { user_id: access.user_id },
-      );
+    if (!seesAll(access, ['students.view'])) {
+      qb.andWhere(TAUGHT_BY_USER, { user_id: access.user_id });
     }
 
     if (query.search) {
@@ -115,22 +116,23 @@ export class StudentsService {
     return toResponse(student, groups.get(student.id) ?? []);
   }
 
-  /** Another education's student is a 404: confirming it exists would leak it. */
-  async findEntity(id: string, access: ActorAccess): Promise<StudentEntity> {
-    const qb = this.student_repository.createQueryBuilder('student')
+  /**
+   * Another education's student is a 404: confirming it exists would leak it.
+   * So is one never taught by the caller, unless they hold one of `see_all`.
+   */
+  async findEntity(
+    id: string,
+    access: ActorAccess,
+    see_all: PermissionKey[] = ['students.view'],
+  ): Promise<StudentEntity> {
+    const qb = this.student_repository
+      .createQueryBuilder('student')
       .leftJoinAndSelect('student.branch', 'branch')
       .where('student.id = :id', { id })
       .andWhere('student.education_id = :education_id', { education_id: access.education_id });
 
-    if (!access.is_owner && access.permissions && !access.permissions.has('students.view')) {
-      qb.andWhere(
-        `EXISTS (
-           SELECT 1 FROM group_students gs 
-           JOIN groups g ON g.id = gs.group_id 
-           WHERE gs.student_id = student.id AND g.teacher_id = :user_id
-         )`,
-        { user_id: access.user_id },
-      );
+    if (!seesAll(access, see_all)) {
+      qb.andWhere(TAUGHT_BY_USER, { user_id: access.user_id });
     }
 
     const student = await qb.getOne();
@@ -191,7 +193,10 @@ export class StudentsService {
     dto: UpdateStudentDto,
     access: ActorAccess,
   ): Promise<StudentResponseDto> {
-    const student = await this.findEntity(id, { education_id: access.education_id, is_owner: true } as ActorAccess);
+    const student = await this.findEntity(id, {
+      education_id: access.education_id,
+      is_owner: true,
+    } as ActorAccess);
     const archiving =
       dto.status === StudentStatus.ARCHIVED && student.status !== StudentStatus.ARCHIVED;
 

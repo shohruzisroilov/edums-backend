@@ -23,6 +23,8 @@ import { StudentEntity } from './student.entity';
 @Entity('group_students')
 @Index(['group_id', 'student_id'], { unique: true, where: '"left_at" IS NULL' })
 @Index(['student_id'])
+// Every stay of a group, the closed ones too (registers, history).
+@Index(['group_id'])
 export class EnrollmentEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;

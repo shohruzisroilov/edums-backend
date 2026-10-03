@@ -68,11 +68,7 @@ export class EnrollmentsController {
   ) {
     return {
       success: true,
-      data: await this.enrollments_service.findForGroup(
-        group_id,
-        access,
-        query.include_left,
-      ),
+      data: await this.enrollments_service.findForGroup(group_id, access, query.include_left),
     };
   }
 

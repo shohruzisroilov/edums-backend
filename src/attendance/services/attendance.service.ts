@@ -10,7 +10,7 @@ import {
   monthStart,
 } from '../../common/utils/dates';
 import { GroupEntity } from '../../groups/entities/group.entity';
-import { GroupsService } from '../../groups/services/groups.service';
+import { GroupsService, seesAll } from '../../groups/services/groups.service';
 import { EnrollmentEntity } from '../../students/entities/enrollment.entity';
 import { StudentsService } from '../../students/services/students.service';
 import {
@@ -58,7 +58,7 @@ export class AttendanceService {
     month: string = businessMonth(),
     access: ActorAccess,
   ): Promise<GroupAttendanceDto> {
-    const group = await this.groups_service.findEntity(group_id, access);
+    const group = await this.groups_service.findEntity(group_id, access, ['attendance.view']);
     const from = monthStart(month);
     const to = monthEnd(month);
 
@@ -72,7 +72,10 @@ export class AttendanceService {
         .orderBy('student.last_name', 'ASC')
         .addOrderBy('student.first_name', 'ASC')
         .getMany(),
-      this.attendance_repository.find({ where: { group_id, date: Between(from, to) } }),
+      this.attendance_repository.find({
+        where: { group_id, date: Between(from, to) },
+        order: { date: 'ASC', lesson_order: 'ASC' },
+      }),
     ]);
 
     // Two stays in one month are still one row; the stays say on which days
@@ -113,7 +116,8 @@ export class AttendanceService {
     dto: MarkAttendanceDto,
     access: ActorAccess,
   ): Promise<{ saved: number; group: GroupEntity; absent_student_ids: string[] }> {
-    const group = await this.groups_service.findEntity(group_id, access);
+    // attendance.mark_own reaches only the groups the caller teaches.
+    const group = await this.groups_service.findEntity(group_id, access, ['attendance.mark']);
 
     if (dto.date > businessDate()) {
       throw new BadRequestException('Kelajakdagi sanaga davomat qoyib bolmaydi');
@@ -169,12 +173,23 @@ export class AttendanceService {
     month: string = businessMonth(),
     access: ActorAccess,
   ): Promise<StudentAttendanceDto> {
-    await this.students_service.findEntity(student_id, access);
+    // Whoever may see the student gets an answer — with attendance.view_own,
+    // holding only the marks of their own groups.
+    await this.students_service.findEntity(student_id, access, [
+      'students.view',
+      'attendance.view',
+    ]);
 
+    // attendance.view_own: only the marks of the caller's own groups.
+    const own_only = !seesAll(access, ['attendance.view']);
     const records = await this.attendance_repository.find({
-      where: { student_id, date: Between(monthStart(month), monthEnd(month)) },
+      where: {
+        student_id,
+        date: Between(monthStart(month), monthEnd(month)),
+        ...(own_only && { group: { teacher_id: access.user_id } }),
+      },
       relations: { group: true },
-      order: { date: 'ASC' },
+      order: { date: 'ASC', lesson_order: 'ASC' },
     });
 
     const summary: Record<AttendanceStatus, number> = {

@@ -144,8 +144,7 @@ export class RolesService {
     const default_roles = [
       {
         name: "O'qituvchi",
-        description:
-          "O'qituvchi uchun standart ruxsatlar (guruhlar, o'quvchilar, davomat)",
+        description: "O'qituvchi uchun standart ruxsatlar (guruhlar, o'quvchilar, davomat)",
         permissions: [
           'groups.view_own',
           'students.view_own',
