@@ -23,7 +23,7 @@ export const PERMISSION_CATALOG = {
   attendance: ['attendance.view', 'attendance.view_own', 'attendance.mark', 'attendance.mark_own'],
   audit: ['audit.view'],
   settings: ['settings.manage'],
-  reports: ['reports.view'],
+  reports: ['reports.view', 'reports.view_own'],
   expenses: ['expenses.view', 'expenses.manage'],
   salaries: ['salaries.view', 'salaries.manage'],
 } as const;

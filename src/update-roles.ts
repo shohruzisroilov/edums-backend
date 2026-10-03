@@ -9,21 +9,30 @@ async function main() {
   try {
     await queryRunner.startTransaction();
 
-    console.log("Finding roles named O'qituvchi...");
-    const roles = await queryRunner.query(`SELECT id FROM roles WHERE name = 'O''qituvchi'`);
-    console.log(`Found ${roles.length} O'qituvchi roles.`);
+    console.log("Finding teacher-like roles (has attendance.mark, lacks settings.manage)...");
+    const roles = await queryRunner.query(`
+      SELECT DISTINCT r.id 
+      FROM roles r
+      JOIN role_permissions rp ON rp.role_id = r.id
+      WHERE rp.key IN ('attendance.mark', 'attendance.mark_own')
+      AND NOT EXISTS (
+        SELECT 1 FROM role_permissions rp2 
+        WHERE rp2.role_id = r.id AND rp2.key = 'settings.manage'
+      )
+    `);
+    console.log(`Found ${roles.length} teacher-like roles.`);
 
     for (const role of roles) {
       console.log(`Updating role: ${role.id}`);
 
       // Delete the .view permissions that are replaced by .view_own
       await queryRunner.query(
-        `DELETE FROM role_permissions WHERE role_id = $1 AND key IN ('groups.view', 'students.view', 'attendance.view', 'attendance.mark')`,
+        `DELETE FROM role_permissions WHERE role_id = $1 AND key IN ('groups.view', 'students.view', 'attendance.view', 'attendance.mark', 'reports.view')`,
         [role.id]
       );
 
       // Add the new *_own permissions
-      const newPermissions = ['groups.view_own', 'students.view_own', 'attendance.view_own', 'attendance.mark_own'];
+      const newPermissions = ['groups.view_own', 'students.view_own', 'attendance.view_own', 'attendance.mark_own', 'reports.view_own'];
       for (const key of newPermissions) {
         // Check if exists
         const exists = await queryRunner.query(

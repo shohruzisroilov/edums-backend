@@ -1,7 +1,7 @@
 import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
-import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { RequireAnyPermission } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { BEARER_AUTH_NAME } from '../../common/constants';
 import {
@@ -24,7 +24,7 @@ export class ReportsController {
 
   @Get('dashboard')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
-  @RequirePermissions('reports.view')
+  @RequireAnyPermission('reports.view', 'reports.view_own')
   @ApiOperation({
     summary: 'Markaz dashboardi',
     description:
@@ -34,7 +34,7 @@ export class ReportsController {
   @ApiDataResponse(DashboardDto)
   @ApiErrorResponses([403, 'reports.view ruxsati yoq'])
   async dashboard(@CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.reports_service.getDashboard(access.education_id) };
+    return { success: true, data: await this.reports_service.getDashboard(access) };
   }
 
   @Get('platform-stats')

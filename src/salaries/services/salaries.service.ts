@@ -88,7 +88,7 @@ export class SalariesService {
          SELECT g.teacher_id, SUM(sp.amount) AS amount
          FROM student_payments sp JOIN groups g ON g.id = sp.group_id
          WHERE sp.education_id = $1 AND g.teacher_id IS NOT NULL
-           AND sp.paid_at BETWEEN $3 AND $4
+           AND sp.paid_at BETWEEN $3 AND $4 AND sp.deleted_at IS NULL
          GROUP BY g.teacher_id
        ),
        paid_by AS (
