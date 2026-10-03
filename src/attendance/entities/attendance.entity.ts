@@ -22,7 +22,7 @@ export enum AttendanceStatus {
 
 /** One student at one group's lesson on one day. Marking again overwrites it. */
 @Entity('attendance')
-@Unique(['group_id', 'student_id', 'date'])
+@Unique(['group_id', 'student_id', 'date', 'lesson_order'])
 export class AttendanceEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
@@ -46,6 +46,9 @@ export class AttendanceEntity {
 
   @Column({ type: 'date' })
   date: string;
+
+  @Column({ type: 'int', default: 1 })
+  lesson_order: number;
 
   @Column({ type: 'enum', enum: AttendanceStatus })
   status: AttendanceStatus;

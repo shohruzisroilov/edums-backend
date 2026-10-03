@@ -24,6 +24,10 @@ export class AttendanceRecordDto {
 }
 
 export class MarkAttendanceDto {
+  @ApiPropertyOptional({ example: 1, description: 'Nechanchi dars (kuniga bittadan ortiq dars bo`lsa)' })
+  @IsOptional()
+  lesson_order?: number;
+
   @ApiProperty({ example: '2026-10-05', description: 'Bugun yoki otgan kun' })
   @Matches(DATE_REGEX, { message: 'date must be YYYY-MM-DD' })
   date: string;
@@ -64,6 +68,14 @@ export class AttendanceStayDto {
   left_at: string | null;
 }
 
+export class AttendanceLessonRecordDto {
+  @ApiProperty({ enum: AttendanceStatus })
+  status: AttendanceStatus;
+
+  @ApiProperty({ example: 1 })
+  order: number;
+}
+
 export class GroupAttendanceRowDto {
   @ApiProperty({ type: PersonDto })
   student: PersonDto;
@@ -75,10 +87,10 @@ export class GroupAttendanceRowDto {
   stays: AttendanceStayDto[];
 
   @ApiProperty({
-    example: { '2026-10-05': 'present', '2026-10-07': 'absent' },
-    description: 'Sana → holat; belgilanmagan kunlar yoq',
+    example: { '2026-10-05': [{ status: 'present', order: 1 }] },
+    description: 'Sana → darslar ro`yxati',
   })
-  records: Record<string, AttendanceStatus>;
+  records: Record<string, AttendanceLessonRecordDto[]>;
 }
 
 export class GroupAttendanceDto {

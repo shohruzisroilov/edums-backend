@@ -1,20 +1,24 @@
-/**
- * The zone "today", "this month" and reminder hours are counted in. The
- * server itself may run in UTC; the business does not.
- */
-export const BUSINESS_TIME_ZONE = 'Asia/Tashkent';
+import { AsyncLocalStorage } from 'async_hooks';
 
-const DATE_FORMAT = new Intl.DateTimeFormat('en-CA', {
-  timeZone: BUSINESS_TIME_ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+export const timezoneStorage = new AsyncLocalStorage<string>();
+
+/**
+ * The zone "today", "this month" and reminder hours are counted in.
+ * Defaults to Asia/Tashkent if not in a request context.
+ */
+export function businessTimeZone(): string {
+  return timezoneStorage.getStore() ?? 'Asia/Tashkent';
+}
 
 /** YYYY-MM-DD of `at` in the business time zone. */
 export function businessDate(at: Date = new Date()): string {
-  // en-CA formats as YYYY-MM-DD.
-  return DATE_FORMAT.format(at);
+  const format = new Intl.DateTimeFormat('en-CA', {
+    timeZone: businessTimeZone(),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return format.format(at);
 }
 
 /** YYYY-MM of `at` in the business time zone. */
@@ -26,7 +30,7 @@ export function businessMonth(at: Date = new Date()): string {
 export function businessHour(at: Date = new Date()): number {
   return Number(
     new Intl.DateTimeFormat('en-GB', {
-      timeZone: BUSINESS_TIME_ZONE,
+      timeZone: businessTimeZone(),
       hour: '2-digit',
       hourCycle: 'h23',
     }).format(at),

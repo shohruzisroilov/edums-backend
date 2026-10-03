@@ -15,23 +15,25 @@ import { DebtorDto, ListDebtorsDto, StudentBalanceDto } from '../dtos/payment.dt
  * Payments count towards the (student, group) pair, whichever stay they
  * were made during.
  */
-const BALANCES_CTE = `
+function getBalancesCte(studentFilterParamIndex?: number): string {
+  const gsStudentFilter = studentFilterParamIndex ? `AND gs.student_id = ANY($${studentFilterParamIndex})` : '';
+  const spStudentFilter = studentFilterParamIndex ? `AND sp.student_id = ANY($${studentFilterParamIndex})` : '';
+
+  return `
   WITH charges AS (
     SELECT gs.student_id, gs.group_id,
-      SUM(gs.monthly_price * GREATEST(0,
-        (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
-          + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
-        - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
+      SUM(gs.monthly_price / 30.0 * GREATEST(0,
+        (LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date)) - gs.joined_at) + 1
       )) AS charged,
       MAX(CASE WHEN gs.left_at IS NULL THEN gs.monthly_price END) AS monthly_price
     FROM group_students gs
-    WHERE gs.education_id = $1
+    WHERE gs.education_id = $1 ${gsStudentFilter}
     GROUP BY gs.student_id, gs.group_id
   ),
   paid AS (
     SELECT sp.student_id, sp.group_id, SUM(sp.amount) AS paid
     FROM student_payments sp
-    WHERE sp.education_id = $1 AND sp.deleted_at IS NULL
+    WHERE sp.education_id = $1 AND sp.deleted_at IS NULL ${spStudentFilter}
     GROUP BY sp.student_id, sp.group_id
   ),
   balances AS (
@@ -44,6 +46,7 @@ const BALANCES_CTE = `
     FROM charges c
     FULL JOIN paid p ON p.student_id = c.student_id AND p.group_id = c.group_id
   )`;
+}
 
 interface BalanceRow {
   group_id: string;
@@ -78,7 +81,7 @@ export async function studentBalances(
   if (student_ids.length === 0) return new Map();
 
   const rows: Array<{ student_id: string; balance: string }> = await data_source.query(
-    `${BALANCES_CTE}
+    `${getBalancesCte(3)}
      SELECT b.student_id, SUM(b.paid - b.charged) AS balance
      FROM balances b
      WHERE b.student_id = ANY($3)
@@ -95,7 +98,7 @@ export class BalancesService {
 
   async getStudentBalance(student_id: string, education_id: string): Promise<StudentBalanceDto> {
     const rows: BalanceRow[] = await this.data_source.query(
-      `${BALANCES_CTE}
+      `${getBalancesCte(3)}
        SELECT b.group_id, g.name AS group_name, g.status AS group_status,
          b.monthly_price, b.charged, b.paid
        FROM balances b
@@ -153,7 +156,7 @@ export class BalancesService {
     params.push(query.limit, query.offset);
 
     const rows: DebtorRow[] = await this.data_source.query(
-      `${BALANCES_CTE}
+      `${getBalancesCte()}
        SELECT b.student_id, b.group_id, b.monthly_price, b.charged, b.paid,
          s.first_name, s.last_name, s.phone_number, s.parent_phone,
          g.name AS group_name, g.status AS group_status,
@@ -204,7 +207,7 @@ export class BalancesService {
   /** Everything owed to the education right now, and by how many (student, group) pairs. */
   async getTotalDebt(education_id: string): Promise<{ debt: number; debtors: number }> {
     const [row]: Array<{ debt: string | null; debtors: string }> = await this.data_source.query(
-      `${BALANCES_CTE}
+      `${getBalancesCte()}
        SELECT SUM(b.charged - b.paid) AS debt, COUNT(*) AS debtors
        FROM balances b
        WHERE b.charged > b.paid`,

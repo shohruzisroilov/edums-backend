@@ -60,6 +60,10 @@ export class EducationEntity {
   @ApiProperty({ type: () => SubscriptionStatusDto, required: false })
   subscription?: SubscriptionStatusDto;
 
+  @ApiProperty({ example: 'Asia/Tashkent' })
+  @Column({ type: 'varchar', length: 50, default: 'Asia/Tashkent' })
+  timezone: string;
+
   @ApiProperty()
   @CreateDateColumn()
   created_at: Date;
