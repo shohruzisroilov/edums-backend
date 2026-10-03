@@ -7,6 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { EntityManager, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { businessDate } from '../../common/utils/dates';
+import { ActorAccess } from '../../common/types/auth.types';
 import { GroupStatus } from '../../groups/entities/group.entity';
 import { GroupsService } from '../../groups/services/groups.service';
 import {
@@ -29,10 +30,10 @@ export class EnrollmentsService {
   /** Who is in the group now — or ever, with `include_left`. */
   async findForGroup(
     group_id: string,
-    education_id: string,
+    access: ActorAccess,
     include_left = false,
   ): Promise<EnrollmentResponseDto[]> {
-    await this.groups_service.findEntity(group_id, education_id);
+    await this.groups_service.findEntity(group_id, access);
 
     const enrollments = await this.enrollment_repository.find({
       where: include_left ? { group_id } : { group_id, left_at: IsNull() },
@@ -44,11 +45,11 @@ export class EnrollmentsService {
   }
 
   /** Every stay of a student, newest first. */
-  async findForStudent(student_id: string, education_id: string): Promise<EnrollmentResponseDto[]> {
-    await this.students_service.findEntity(student_id, education_id);
+  async findForStudent(student_id: string, access: ActorAccess): Promise<EnrollmentResponseDto[]> {
+    await this.students_service.findEntity(student_id, access);
 
     const enrollments = await this.enrollment_repository.find({
-      where: { student_id },
+      where: { student_id, education_id: access.education_id },
       relations: { group: true, student: true },
       order: { joined_at: 'DESC' },
     });
@@ -63,16 +64,16 @@ export class EnrollmentsService {
   async enroll(
     group_id: string,
     dto: EnrollStudentDto,
-    education_id: string,
+    access: ActorAccess,
     manager?: EntityManager,
   ): Promise<EnrollmentResponseDto> {
-    const group = await this.groups_service.findEntity(group_id, education_id);
+    const group = await this.groups_service.findEntity(group_id, access);
 
     if (group.status !== GroupStatus.ACTIVE) {
       throw new BadRequestException('Guruh tugagan — unga oquvchi qoshib bolmaydi');
     }
 
-    const student = await this.students_service.findUsable(dto.student_id, education_id, manager);
+    const student = await this.students_service.findUsable(dto.student_id, access.education_id, manager);
     const repository = manager?.getRepository(EnrollmentEntity) ?? this.enrollment_repository;
 
     const open = await repository.exists({
@@ -86,7 +87,7 @@ export class EnrollmentsService {
     try {
       saved = await repository.save(
         repository.create({
-          education_id,
+          education_id: access.education_id,
           group_id,
           student_id: student.id,
           joined_at: dto.joined_at ?? businessDate(),
@@ -117,10 +118,10 @@ export class EnrollmentsService {
   async update(
     id: string,
     dto: UpdateEnrollmentDto,
-    education_id: string,
+    access: ActorAccess,
   ): Promise<EnrollmentResponseDto> {
     const enrollment = await this.enrollment_repository.findOne({
-      where: { id, education_id },
+      where: { id, education_id: access.education_id },
       relations: { group: true, student: true },
     });
 

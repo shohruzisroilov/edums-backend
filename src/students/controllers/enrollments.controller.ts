@@ -54,7 +54,7 @@ export class EnrollmentsController {
   ) {}
 
   @Get('groups/:group_id/students')
-  @RequireAnyPermission('groups.view', 'students.view')
+  @RequireAnyPermission('groups.view', 'groups.view_own', 'students.view', 'students.view_own')
   @ApiOperation({
     summary: 'Guruh oquvchilari',
     description: 'Hozir oqiyotganlar; include_left=true — chiqib ketganlar ham.',
@@ -70,7 +70,7 @@ export class EnrollmentsController {
       success: true,
       data: await this.enrollments_service.findForGroup(
         group_id,
-        access.education_id,
+        access,
         query.include_left,
       ),
     };
@@ -96,7 +96,7 @@ export class EnrollmentsController {
     @Body() dto: EnrollStudentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    const enrollment = await this.enrollments_service.enroll(group_id, dto, access.education_id);
+    const enrollment = await this.enrollments_service.enroll(group_id, dto, access);
     await this.audit_service.record(
       { access },
       {
@@ -125,7 +125,7 @@ export class EnrollmentsController {
     @Body() dto: UpdateEnrollmentDto,
     @CurrentAccess() access: ActorAccess,
   ) {
-    const enrollment = await this.enrollments_service.update(id, dto, access.education_id);
+    const enrollment = await this.enrollments_service.update(id, dto, access);
     await this.audit_service.record(
       { access },
       {

@@ -16,6 +16,7 @@ import { GroupsService } from '../../groups/services/groups.service';
 import { BalancesService } from '../../payments/services/balances.service';
 import { SubscriptionKind } from '../../subscriptions/entities/subscription.entity';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
+import { ActorAccess } from '../../common/types/auth.types';
 import {
   DashboardDto,
   DashboardSetupDto,
@@ -108,7 +109,7 @@ export class ReportsService {
          GROUP BY status`,
         [education_id, addDays(today, -(ATTENDANCE_DAYS - 1)), today],
       ),
-      this.groups_service.findSchedule({}, education_id),
+      this.groups_service.findSchedule({}, { education_id, is_owner: true } as ActorAccess),
       q<{ month: string; amount: string }>(
         `SELECT to_char(spent_at, 'YYYY-MM') AS month, SUM(amount) AS amount
          FROM expenses

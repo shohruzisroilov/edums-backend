@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
-import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { ANY_PERMISSIONS_KEY, RequireAnyPermission, RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
@@ -50,19 +50,19 @@ export class GroupsController {
   ) {}
 
   @Get()
-  @RequirePermissions('groups.view')
+  @RequireAnyPermission('groups.view', 'groups.view_own')
   @ApiOperation({
     summary: 'Guruhlar',
     description: 'Nomi boyicha qidiruv; filial, kurs, oqituvchi va holat boyicha filter.',
   })
   @ApiPaginatedResponse(GroupResponseDto)
   findAll(@Query() query: ListGroupsDto, @CurrentAccess() access: ActorAccess) {
-    return this.groups_service.findAll(query, access.education_id);
+    return this.groups_service.findAll(query, access);
   }
 
   // Declared before ':id' so that "schedule" is not parsed as an id.
   @Get('schedule')
-  @RequirePermissions('groups.view')
+  @RequireAnyPermission('groups.view', 'groups.view_own')
   @ApiOperation({
     summary: 'Dars jadvali',
     description: 'Barcha faol guruhlar (sahifalanmaydi), dars vaqti boyicha tartiblangan.',
@@ -71,17 +71,17 @@ export class GroupsController {
   async findSchedule(@Query() query: ScheduleQueryDto, @CurrentAccess() access: ActorAccess) {
     return {
       success: true,
-      data: await this.groups_service.findSchedule(query, access.education_id),
+      data: await this.groups_service.findSchedule(query, access),
     };
   }
 
   @Get(':id')
-  @RequirePermissions('groups.view')
+  @RequireAnyPermission('groups.view', 'groups.view_own')
   @ApiOperation({ summary: 'Guruhni ID boyicha olish' })
   @ApiDataResponse(GroupResponseDto)
   @ApiErrorResponses([404, 'Group not found'])
   async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.groups_service.findOne(id, access.education_id) };
+    return { success: true, data: await this.groups_service.findOne(id, access) };
   }
 
   @Post()

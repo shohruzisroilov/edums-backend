@@ -10,6 +10,7 @@ import { BranchesService } from '../../branches/services/branches.service';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
+import { ActorAccess } from '../../common/types/auth.types';
 import { CoursesService } from '../../courses/services/courses.service';
 import { RoomsService } from '../../rooms/services/rooms.service';
 import { UsersService } from '../../users/services/users.service';
@@ -35,9 +36,9 @@ export class GroupsService {
 
   async findAll(
     query: ListGroupsDto,
-    education_id: string,
+    access: ActorAccess,
   ): Promise<PaginatedResult<GroupResponseDto>> {
-    const qb = this.baseQuery(education_id);
+    const qb = this.baseQuery(access);
 
     if (query.search) {
       qb.andWhere('grp.name ILIKE :search', { search: `%${query.search}%` });
@@ -61,8 +62,8 @@ export class GroupsService {
   }
 
   /** The week: every active group, earliest lesson first. */
-  async findSchedule(query: ScheduleQueryDto, education_id: string): Promise<GroupResponseDto[]> {
-    const qb = this.baseQuery(education_id).andWhere('grp.status = :status', {
+  async findSchedule(query: ScheduleQueryDto, access: ActorAccess): Promise<GroupResponseDto[]> {
+    const qb = this.baseQuery(access).andWhere('grp.status = :status', {
       status: GroupStatus.ACTIVE,
     });
 
@@ -80,15 +81,15 @@ export class GroupsService {
     return this.withCounts(groups);
   }
 
-  async findOne(id: string, education_id: string): Promise<GroupResponseDto> {
-    const [group] = await this.withCounts([await this.findEntity(id, education_id)]);
+  async findOne(id: string, access: ActorAccess): Promise<GroupResponseDto> {
+    const [group] = await this.withCounts([await this.findEntity(id, access)]);
 
     return group;
   }
 
   /** Another education's group is a 404: confirming it exists would leak it. */
-  async findEntity(id: string, education_id: string): Promise<GroupEntity> {
-    const group = await this.baseQuery(education_id).andWhere('grp.id = :id', { id }).getOne();
+  async findEntity(id: string, access: ActorAccess): Promise<GroupEntity> {
+    const group = await this.baseQuery(access).andWhere('grp.id = :id', { id }).getOne();
 
     if (!group) {
       throw new NotFoundException(`Group with id ${id} not found`);
@@ -127,7 +128,9 @@ export class GroupsService {
     await this.assertValid(group);
     const saved = await this.group_repository.save(group);
 
-    return this.findOne(saved.id, education_id);
+    // Pass a fake access for returning just the saved group, since it's an admin operation (owner/manage).
+    // The controller checked groups.create. We only need education_id for baseQuery here.
+    return this.findOne(saved.id, { education_id, is_owner: true } as ActorAccess);
   }
 
   /**
@@ -135,7 +138,7 @@ export class GroupsService {
    * teacher, room, course or branch that has since been deactivated.
    */
   async update(id: string, dto: UpdateGroupDto, education_id: string): Promise<GroupResponseDto> {
-    const group = await this.findEntity(id, education_id);
+    const group = await this.findEntity(id, { education_id, is_owner: true } as ActorAccess);
     const was_active = group.status === GroupStatus.ACTIVE;
 
     const branch_changed = dto.branch_id !== undefined && dto.branch_id !== group.branch_id;
@@ -201,12 +204,12 @@ export class GroupsService {
       }
     });
 
-    return this.findOne(id, education_id);
+    return this.findOne(id, { education_id, is_owner: true } as ActorAccess);
   }
 
   /** A group with students (or their payments and attendance) is refused by the database. */
   async remove(id: string, education_id: string): Promise<GroupEntity> {
-    const group = await this.findEntity(id, education_id);
+    const group = await this.findEntity(id, { education_id, is_owner: true } as ActorAccess);
 
     try {
       await this.group_repository.delete({ id: group.id });
@@ -245,17 +248,22 @@ export class GroupsService {
     return groups.map((group) => toResponse(group, counts.get(group.id) ?? 0));
   }
 
-  private baseQuery(education_id: string): SelectQueryBuilder<GroupEntity> {
-    return (
-      this.group_repository
-        // "group" is a reserved word in SQL, hence the alias.
-        .createQueryBuilder('grp')
-        .leftJoinAndSelect('grp.branch', 'branch')
-        .leftJoinAndSelect('grp.course', 'course')
-        .leftJoinAndSelect('grp.teacher', 'teacher')
-        .leftJoinAndSelect('grp.room', 'room')
-        .where('grp.education_id = :education_id', { education_id })
-    );
+  private baseQuery(access: ActorAccess): SelectQueryBuilder<GroupEntity> {
+    const qb = this.group_repository
+      // "group" is a reserved word in SQL, hence the alias.
+      .createQueryBuilder('grp')
+      .leftJoinAndSelect('grp.branch', 'branch')
+      .leftJoinAndSelect('grp.course', 'course')
+      .leftJoinAndSelect('grp.teacher', 'teacher')
+      .leftJoinAndSelect('grp.room', 'room')
+      .where('grp.education_id = :education_id', { education_id: access.education_id });
+
+    if (!access.is_owner && access.permissions && !access.permissions.has('groups.view')) {
+      // Must have view_own, restrict to own groups
+      qb.andWhere('grp.teacher_id = :user_id', { user_id: access.user_id });
+    }
+
+    return qb;
   }
 
   private async assertValid(group: GroupEntity): Promise<void> {
