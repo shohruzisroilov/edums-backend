@@ -5,13 +5,19 @@ import {
   ArrayNotEmpty,
   IsArray,
   IsEnum,
+  IsInt,
   IsOptional,
   IsUUID,
   Matches,
+  Max,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { DATE_REGEX, MONTH_REGEX } from '../../common/constants';
 import { AttendanceStatus } from '../entities/attendance.entity';
+
+/** Lessons a group may hold on one day, each marked on its own. */
+const MAX_LESSONS_PER_DAY = 10;
 
 export class AttendanceRecordDto {
   @ApiProperty({ format: 'uuid' })
@@ -24,8 +30,16 @@ export class AttendanceRecordDto {
 }
 
 export class MarkAttendanceDto {
-  @ApiPropertyOptional({ example: 1, description: 'Nechanchi dars (kuniga bittadan ortiq dars bo`lsa)' })
+  @ApiPropertyOptional({
+    example: 1,
+    minimum: 1,
+    maximum: MAX_LESSONS_PER_DAY,
+    description: 'Nechanchi dars (kuniga bittadan ortiq dars bo`lsa)',
+  })
   @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_LESSONS_PER_DAY)
   lesson_order?: number;
 
   @ApiProperty({ example: '2026-10-05', description: 'Bugun yoki otgan kun' })

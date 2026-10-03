@@ -33,7 +33,7 @@ export class EnrollmentsService {
     access: ActorAccess,
     include_left = false,
   ): Promise<EnrollmentResponseDto[]> {
-    await this.groups_service.findEntity(group_id, access);
+    await this.groups_service.findEntity(group_id, access, ['groups.view', 'students.view']);
 
     const enrollments = await this.enrollment_repository.find({
       where: include_left ? { group_id } : { group_id, left_at: IsNull() },
@@ -67,13 +67,18 @@ export class EnrollmentsService {
     access: ActorAccess,
     manager?: EntityManager,
   ): Promise<EnrollmentResponseDto> {
-    const group = await this.groups_service.findEntity(group_id, access);
+    // Enrolling goes by students.update, whoever teaches the group.
+    const group = await this.groups_service.findEntity(group_id, access, ['students.update']);
 
     if (group.status !== GroupStatus.ACTIVE) {
       throw new BadRequestException('Guruh tugagan — unga oquvchi qoshib bolmaydi');
     }
 
-    const student = await this.students_service.findUsable(dto.student_id, access.education_id, manager);
+    const student = await this.students_service.findUsable(
+      dto.student_id,
+      access.education_id,
+      manager,
+    );
     const repository = manager?.getRepository(EnrollmentEntity) ?? this.enrollment_repository;
 
     const open = await repository.exists({

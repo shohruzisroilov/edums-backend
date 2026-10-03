@@ -161,6 +161,15 @@ export class LeadsService {
     }
 
     await this.lead_repository.manager.transaction(async (manager) => {
+      // Row lock: a double click must not open two students from one lead.
+      const locked = await manager.findOne(LeadEntity, {
+        where: { id: lead.id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (locked?.status === LeadStatus.WON) {
+        throw new ConflictException('Lid allaqachon oquvchiga aylantirilgan');
+      }
+
       const student = await this.students_service.create(
         {
           branch_id: dto.branch_id,

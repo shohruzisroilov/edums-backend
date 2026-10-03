@@ -11,6 +11,7 @@ import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { ActorAccess } from '../../common/types/auth.types';
+import { PermissionKey } from '../../permissions/permissions.catalog';
 import { CoursesService } from '../../courses/services/courses.service';
 import { RoomsService } from '../../rooms/services/rooms.service';
 import { UsersService } from '../../users/services/users.service';
@@ -87,9 +88,17 @@ export class GroupsService {
     return group;
   }
 
-  /** Another education's group is a 404: confirming it exists would leak it. */
-  async findEntity(id: string, access: ActorAccess): Promise<GroupEntity> {
-    const group = await this.baseQuery(access).andWhere('grp.id = :id', { id }).getOne();
+  /**
+   * Another education's group is a 404: confirming it exists would leak it.
+   * So is a group the caller does not teach, unless they hold one of
+   * `see_all` — the permission that reaches every group for the action.
+   */
+  async findEntity(
+    id: string,
+    access: ActorAccess,
+    see_all: PermissionKey[] = ['groups.view'],
+  ): Promise<GroupEntity> {
+    const group = await this.baseQuery(access, see_all).andWhere('grp.id = :id', { id }).getOne();
 
     if (!group) {
       throw new NotFoundException(`Group with id ${id} not found`);
@@ -248,7 +257,10 @@ export class GroupsService {
     return groups.map((group) => toResponse(group, counts.get(group.id) ?? 0));
   }
 
-  private baseQuery(access: ActorAccess): SelectQueryBuilder<GroupEntity> {
+  private baseQuery(
+    access: ActorAccess,
+    see_all: PermissionKey[] = ['groups.view'],
+  ): SelectQueryBuilder<GroupEntity> {
     const qb = this.group_repository
       // "group" is a reserved word in SQL, hence the alias.
       .createQueryBuilder('grp')
@@ -258,8 +270,7 @@ export class GroupsService {
       .leftJoinAndSelect('grp.room', 'room')
       .where('grp.education_id = :education_id', { education_id: access.education_id });
 
-    if (!access.is_owner && access.permissions && !access.permissions.has('groups.view')) {
-      // Must have view_own, restrict to own groups
+    if (!seesAll(access, see_all)) {
       qb.andWhere('grp.teacher_id = :user_id', { user_id: access.user_id });
     }
 
@@ -326,6 +337,19 @@ export class GroupsService {
         : `Oqituvchi band: shu vaqtda «${clash.name}» guruhida darsi bor`,
     );
   }
+}
+
+/**
+ * Whether `access` reaches every record rather than only the caller's own
+ * (the *_own permissions). The stand-in accesses built for internal lookups
+ * carry `is_owner` and no permission set.
+ */
+export function seesAll(access: ActorAccess, see_all: PermissionKey[]): boolean {
+  return (
+    access.is_owner ||
+    !access.permissions ||
+    see_all.some((permission) => access.permissions.has(permission))
+  );
 }
 
 function sortDays(days: number[]): number[] {

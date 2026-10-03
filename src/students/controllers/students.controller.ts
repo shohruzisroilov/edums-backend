@@ -14,7 +14,10 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
-import { RequireAnyPermission, RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
@@ -113,7 +116,10 @@ export class StudentsController {
 
     return {
       success: true,
-      data: await this.students_service.findOne(student.id, { education_id: access.education_id, is_owner: true } as ActorAccess),
+      data: await this.students_service.findOne(student.id, {
+        education_id: access.education_id,
+        is_owner: true,
+      } as ActorAccess),
     };
   }
 

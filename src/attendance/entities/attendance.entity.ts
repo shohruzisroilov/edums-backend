@@ -2,6 +2,7 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  Index,
   JoinColumn,
   ManyToOne,
   PrimaryGeneratedColumn,
@@ -23,6 +24,8 @@ export enum AttendanceStatus {
 /** One student at one group's lesson on one day. Marking again overwrites it. */
 @Entity('attendance')
 @Unique(['group_id', 'student_id', 'date', 'lesson_order'])
+// A student's month across groups; the unique key above leads with group_id.
+@Index(['student_id', 'date'])
 export class AttendanceEntity {
   @PrimaryGeneratedColumn('uuid')
   id: string;
