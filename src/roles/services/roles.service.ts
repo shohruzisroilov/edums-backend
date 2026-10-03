@@ -145,9 +145,8 @@ export class RolesService {
       {
         name: "O'qituvchi",
         description:
-          "O'qituvchi uchun standart ruxsatlar (kurslar, guruhlar, o'quvchilar, davomat)",
+          "O'qituvchi uchun standart ruxsatlar (guruhlar, o'quvchilar, davomat)",
         permissions: [
-          'courses.view',
           'groups.view_own',
           'students.view_own',
           'attendance.view_own',

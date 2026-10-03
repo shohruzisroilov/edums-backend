@@ -25,9 +25,8 @@ async function main() {
     for (const role of roles) {
       console.log(`Updating role: ${role.id}`);
 
-      // Delete the .view permissions that are replaced by .view_own
       await queryRunner.query(
-        `DELETE FROM role_permissions WHERE role_id = $1 AND key IN ('groups.view', 'students.view', 'attendance.view', 'attendance.mark', 'reports.view')`,
+        `DELETE FROM role_permissions WHERE role_id = $1 AND key IN ('courses.view', 'groups.view', 'students.view', 'attendance.view', 'attendance.mark', 'reports.view')`,
         [role.id]
       );
 
