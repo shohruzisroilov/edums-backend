@@ -5,6 +5,7 @@ import {
   addDays,
   businessDate,
   businessMonth,
+  businessTimeZone,
   isoWeekday,
   lastMonths,
   monthEnd,
@@ -98,7 +99,7 @@ export class ReportsService {
         // timestamptz first, or AT TIME ZONE would read it as Tashkent time.
         `SELECT COUNT(*) AS count FROM leads
          WHERE education_id = $1
-           AND CAST(CAST(created_at AS timestamptz) AT TIME ZONE 'Asia/Tashkent' AS date)
+           AND CAST(CAST(created_at AS timestamptz) AT TIME ZONE '${businessTimeZone()}' AS date)
              BETWEEN $2 AND $3`,
         [education_id, from, to],
       ) : Promise.resolve([{ count: '0' }]),
@@ -228,7 +229,7 @@ export class ReportsService {
         `SELECT id, status FROM educations WHERE deleted_at IS NULL`,
       ) as Promise<Array<{ id: string; status: EducationStatus }>>,
       this.data_source.query(
-        `SELECT to_char(reviewed_at AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM') AS month,
+        `SELECT to_char(reviewed_at AT TIME ZONE '${businessTimeZone()}', 'YYYY-MM') AS month,
            SUM(price) AS amount
          FROM payment_requests
          WHERE status = 'approved' AND reviewed_at >= $1
@@ -237,7 +238,7 @@ export class ReportsService {
       ) as Promise<Array<{ month: string; amount: string }>>,
       this.data_source.query(
         // Zoneless created_at, as in getDashboard's leads count.
-        `SELECT to_char(CAST(created_at AS timestamptz) AT TIME ZONE 'Asia/Tashkent', 'YYYY-MM')
+        `SELECT to_char(CAST(created_at AS timestamptz) AT TIME ZONE '${businessTimeZone()}', 'YYYY-MM')
              AS month,
            COUNT(*) AS amount
          FROM educations

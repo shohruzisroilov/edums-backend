@@ -84,6 +84,7 @@ export class AccessService {
       is_owner: AccessService.hasOwnerRole(user.roles),
       permissions: AccessService.permissionsOf(user.roles),
       subscription,
+      education_timezone: user.education.timezone,
     };
   }
 

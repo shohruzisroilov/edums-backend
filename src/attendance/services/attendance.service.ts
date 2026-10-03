@@ -93,7 +93,12 @@ export class AttendanceService {
     }
     for (const record of records) {
       const row = rows.get(record.student_id);
-      if (row) row.records[record.date] = record.status;
+      if (row) {
+        if (!row.records[record.date]) {
+          row.records[record.date] = [];
+        }
+        row.records[record.date].push({ status: record.status, order: record.lesson_order });
+      }
     }
 
     return { month, lesson_dates: lessonDates(group, month), students: [...rows.values()] };
@@ -142,10 +147,11 @@ export class AttendanceService {
         group_id,
         student_id: record.student_id,
         date: dto.date,
+        lesson_order: dto.lesson_order ?? 1,
         status: record.status,
         marked_by_id: access.user_id,
       })),
-      ['group_id', 'student_id', 'date'],
+      ['group_id', 'student_id', 'date', 'lesson_order'],
     );
 
     return {

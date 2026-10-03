@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { LessThan, Repository } from 'typeorm';
 import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
+import { businessTimeZone } from '../../common/utils/dates';
 import { UserEntity } from '../../users/entities/user.entity';
 import { AuditAction, entityTypeOf } from '../audit.actions';
 import { AuditLogResponseDto, ListAuditLogsDto } from '../dtos/audit.dto';
@@ -89,12 +90,12 @@ export class AuditService {
     if (query.actor_id) qb.andWhere('log.actor_id = :actor_id', { actor_id: query.actor_id });
     // Dates are the business day; created_at is a timestamp.
     if (query.from) {
-      qb.andWhere("CAST(log.created_at AT TIME ZONE 'Asia/Tashkent' AS date) >= :from", {
+      qb.andWhere(`CAST(log.created_at AT TIME ZONE '${businessTimeZone()}' AS date) >= :from`, {
         from: query.from,
       });
     }
     if (query.to) {
-      qb.andWhere("CAST(log.created_at AT TIME ZONE 'Asia/Tashkent' AS date) <= :to", {
+      qb.andWhere(`CAST(log.created_at AT TIME ZONE '${businessTimeZone()}' AS date) <= :to`, {
         to: query.to,
       });
     }

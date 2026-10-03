@@ -29,4 +29,5 @@ export interface ActorAccess {
   is_owner: boolean;
   permissions: ReadonlySet<PermissionKey>;
   subscription: SubscriptionStatusDto;
+  education_timezone: string;
 }

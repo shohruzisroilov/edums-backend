@@ -4,6 +4,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import { Request } from 'express';
 import { promises as fs } from 'fs';
 import { AllExceptionsFilter } from './common/filters/all_exceptions.filter';
+import { TimezoneInterceptor } from './common/interceptors/timezone.interceptor';
 import { UPLOAD_URL_PREFIX, getUploadRoot } from './uploads/config/upload.config';
 
 /**
@@ -38,6 +39,7 @@ export async function configureApp(app: NestExpressApplication): Promise<string>
   );
 
   app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalInterceptors(new TimezoneInterceptor());
 
   // Behind nginx or a load balancer every request comes from the proxy, and
   // the public lead form would rate-limit all visitors as one. TRUST_PROXY=1
