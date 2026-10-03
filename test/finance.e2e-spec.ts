@@ -253,7 +253,7 @@ describe('Payments, balances and attendance', () => {
       );
 
       const a = month.students.find((row: any) => row.student.id === students.a);
-      assert.equal(a.records[today], 'present');
+      assert.deepEqual(a.records[today], [{ status: 'present', order: 1 }]);
       // The stays tell the client on which days a student can be marked.
       assert.deepEqual(a.stays, [{ joined_at: monthStart(last_month), left_at: null }]);
     });

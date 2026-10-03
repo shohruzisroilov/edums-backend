@@ -15,15 +15,18 @@ import { DebtorDto, ListDebtorsDto, StudentBalanceDto } from '../dtos/payment.dt
  * Payments count towards the (student, group) pair, whichever stay they
  * were made during.
  */
-function getBalancesCte(studentFilterParamIndex?: number): string {
-  const gsStudentFilter = studentFilterParamIndex ? `AND gs.student_id = ANY($${studentFilterParamIndex})` : '';
-  const spStudentFilter = studentFilterParamIndex ? `AND sp.student_id = ANY($${studentFilterParamIndex})` : '';
+function getBalancesCte(studentFilterParamIndex?: number, isArray = true): string {
+  const filterOp = isArray ? `ANY($${studentFilterParamIndex})` : `$${studentFilterParamIndex}`;
+  const gsStudentFilter = studentFilterParamIndex ? `AND gs.student_id = ${filterOp}` : '';
+  const spStudentFilter = studentFilterParamIndex ? `AND sp.student_id = ${filterOp}` : '';
 
   return `
   WITH charges AS (
     SELECT gs.student_id, gs.group_id,
-      SUM(gs.monthly_price / 30.0 * GREATEST(0,
-        (LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date)) - gs.joined_at) + 1
+      SUM(gs.monthly_price * GREATEST(0,
+        (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
+          + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
+        - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
       )) AS charged,
       MAX(CASE WHEN gs.left_at IS NULL THEN gs.monthly_price END) AS monthly_price
     FROM group_students gs
@@ -98,7 +101,7 @@ export class BalancesService {
 
   async getStudentBalance(student_id: string, education_id: string): Promise<StudentBalanceDto> {
     const rows: BalanceRow[] = await this.data_source.query(
-      `${getBalancesCte(3)}
+      `${getBalancesCte(3, false)}
        SELECT b.group_id, g.name AS group_name, g.status AS group_status,
          b.monthly_price, b.charged, b.paid
        FROM balances b
