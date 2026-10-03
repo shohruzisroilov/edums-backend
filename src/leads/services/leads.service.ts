@@ -179,7 +179,7 @@ export class LeadsService {
         await this.enrollments_service.enroll(
           dto.group_id,
           { student_id: student.id, monthly_price: dto.monthly_price },
-          access.education_id,
+          access,
           manager,
         );
       }

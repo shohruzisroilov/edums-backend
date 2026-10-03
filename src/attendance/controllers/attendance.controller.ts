@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
-import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { ANY_PERMISSIONS_KEY, RequireAnyPermission, RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
@@ -48,7 +48,7 @@ export class AttendanceController {
   ) {}
 
   @Get('groups/:group_id/attendance')
-  @RequirePermissions('attendance.view')
+  @RequireAnyPermission('attendance.view', 'attendance.view_own')
   @ApiOperation({
     summary: 'Guruh davomati (oy)',
     description: 'Oydagi dars kunlari va shu oyda guruhda bolgan oquvchilarning belgilari.',
@@ -62,12 +62,12 @@ export class AttendanceController {
   ) {
     return {
       success: true,
-      data: await this.attendance_service.getGroupMonth(group_id, query.month, access.education_id),
+      data: await this.attendance_service.getGroupMonth(group_id, query.month, access),
     };
   }
 
   @Put('groups/:group_id/attendance')
-  @RequirePermissions('attendance.mark')
+  @RequireAnyPermission('attendance.mark', 'attendance.mark_own')
   @ApiOperation({
     summary: 'Davomat belgilash (bir kun)',
     description:
@@ -106,7 +106,7 @@ export class AttendanceController {
   }
 
   @Get('students/:id/attendance')
-  @RequirePermissions('attendance.view')
+  @RequireAnyPermission('attendance.view', 'attendance.view_own')
   @ApiOperation({ summary: 'Oquvchi davomati (oy)', description: 'Barcha guruhlari boyicha.' })
   @ApiDataResponse(StudentAttendanceDto)
   @ApiErrorResponses([404, 'Student not found'])
@@ -117,7 +117,7 @@ export class AttendanceController {
   ) {
     return {
       success: true,
-      data: await this.attendance_service.getStudentMonth(id, query.month, access.education_id),
+      data: await this.attendance_service.getStudentMonth(id, query.month, access),
     };
   }
 }

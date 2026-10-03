@@ -56,9 +56,9 @@ export class AttendanceService {
   async getGroupMonth(
     group_id: string,
     month: string = businessMonth(),
-    education_id: string,
+    access: ActorAccess,
   ): Promise<GroupAttendanceDto> {
-    const group = await this.groups_service.findEntity(group_id, education_id);
+    const group = await this.groups_service.findEntity(group_id, access);
     const from = monthStart(month);
     const to = monthEnd(month);
 
@@ -108,7 +108,7 @@ export class AttendanceService {
     dto: MarkAttendanceDto,
     access: ActorAccess,
   ): Promise<{ saved: number; group: GroupEntity; absent_student_ids: string[] }> {
-    const group = await this.groups_service.findEntity(group_id, access.education_id);
+    const group = await this.groups_service.findEntity(group_id, access);
 
     if (dto.date > businessDate()) {
       throw new BadRequestException('Kelajakdagi sanaga davomat qoyib bolmaydi');
@@ -161,9 +161,9 @@ export class AttendanceService {
   async getStudentMonth(
     student_id: string,
     month: string = businessMonth(),
-    education_id: string,
+    access: ActorAccess,
   ): Promise<StudentAttendanceDto> {
-    await this.students_service.findEntity(student_id, education_id);
+    await this.students_service.findEntity(student_id, access);
 
     const records = await this.attendance_repository.find({
       where: { student_id, date: Between(monthStart(month), monthEnd(month)) },

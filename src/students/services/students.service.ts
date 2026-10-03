@@ -40,13 +40,25 @@ export class StudentsService {
    */
   async findAll(
     query: ListStudentsDto,
-    education_id: string,
+    access: ActorAccess,
     { with_balance = false }: { with_balance?: boolean } = {},
   ): Promise<PaginatedResult<StudentResponseDto>> {
+    const education_id = access.education_id;
     const qb = this.student_repository
       .createQueryBuilder('student')
       .leftJoinAndSelect('student.branch', 'branch')
       .where('student.education_id = :education_id', { education_id });
+
+    if (!access.is_owner && access.permissions && !access.permissions.has('students.view')) {
+      qb.andWhere(
+        `EXISTS (
+           SELECT 1 FROM group_students gs 
+           JOIN groups g ON g.id = gs.group_id 
+           WHERE gs.student_id = student.id AND g.teacher_id = :user_id
+         )`,
+        { user_id: access.user_id },
+      );
+    }
 
     if (query.search) {
       qb.andWhere(
@@ -96,19 +108,32 @@ export class StudentsService {
     );
   }
 
-  async findOne(id: string, education_id: string): Promise<StudentResponseDto> {
-    const student = await this.findEntity(id, education_id);
+  async findOne(id: string, access: ActorAccess): Promise<StudentResponseDto> {
+    const student = await this.findEntity(id, access);
     const groups = await this.currentGroups([student.id]);
 
     return toResponse(student, groups.get(student.id) ?? []);
   }
 
   /** Another education's student is a 404: confirming it exists would leak it. */
-  async findEntity(id: string, education_id: string): Promise<StudentEntity> {
-    const student = await this.student_repository.findOne({
-      where: { id, education_id },
-      relations: { branch: true },
-    });
+  async findEntity(id: string, access: ActorAccess): Promise<StudentEntity> {
+    const qb = this.student_repository.createQueryBuilder('student')
+      .leftJoinAndSelect('student.branch', 'branch')
+      .where('student.id = :id', { id })
+      .andWhere('student.education_id = :education_id', { education_id: access.education_id });
+
+    if (!access.is_owner && access.permissions && !access.permissions.has('students.view')) {
+      qb.andWhere(
+        `EXISTS (
+           SELECT 1 FROM group_students gs 
+           JOIN groups g ON g.id = gs.group_id 
+           WHERE gs.student_id = student.id AND g.teacher_id = :user_id
+         )`,
+        { user_id: access.user_id },
+      );
+    }
+
+    const student = await qb.getOne();
 
     if (!student) {
       throw new NotFoundException(`Student with id ${id} not found`);
@@ -166,7 +191,7 @@ export class StudentsService {
     dto: UpdateStudentDto,
     access: ActorAccess,
   ): Promise<StudentResponseDto> {
-    const student = await this.findEntity(id, access.education_id);
+    const student = await this.findEntity(id, { education_id: access.education_id, is_owner: true } as ActorAccess);
     const archiving =
       dto.status === StudentStatus.ARCHIVED && student.status !== StudentStatus.ARCHIVED;
 
@@ -211,7 +236,7 @@ export class StudentsService {
       }
     });
 
-    return this.findOne(id, access.education_id);
+    return this.findOne(id, { education_id: access.education_id, is_owner: true } as ActorAccess);
   }
 
   /**
@@ -242,7 +267,7 @@ export class StudentsService {
 
   /** A student with any history is refused by the database; archive them instead. */
   async remove(id: string, education_id: string): Promise<StudentEntity> {
-    const student = await this.findEntity(id, education_id);
+    const student = await this.findEntity(id, { education_id, is_owner: true } as ActorAccess);
 
     try {
       await this.student_repository.delete({ id: student.id });

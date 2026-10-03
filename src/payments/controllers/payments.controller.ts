@@ -140,7 +140,7 @@ export class PaymentsController {
   @ApiDataResponse(StudentBalanceDto)
   @ApiErrorResponses([404, 'Student not found'])
   async getBalance(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    await this.students_service.findEntity(id, access.education_id);
+    await this.students_service.findEntity(id, { education_id: access.education_id, is_owner: true } as ActorAccess);
 
     return {
       success: true,

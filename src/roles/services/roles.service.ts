@@ -148,10 +148,10 @@ export class RolesService {
           "O'qituvchi uchun standart ruxsatlar (kurslar, guruhlar, o'quvchilar, davomat)",
         permissions: [
           'courses.view',
-          'groups.view',
-          'students.view',
-          'attendance.view',
-          'attendance.mark',
+          'groups.view_own',
+          'students.view_own',
+          'attendance.view_own',
+          'attendance.mark_own',
         ],
       },
       {

@@ -81,8 +81,8 @@ export class PaymentsService {
     dto: CreateStudentPaymentDto,
     access: ActorAccess,
   ): Promise<StudentPaymentResponseDto> {
-    await this.students_service.findEntity(dto.student_id, access.education_id);
-    await this.groups_service.findEntity(dto.group_id, access.education_id);
+    await this.students_service.findEntity(dto.student_id, { education_id: access.education_id, is_owner: true } as ActorAccess);
+    await this.groups_service.findEntity(dto.group_id, { education_id: access.education_id, is_owner: true } as ActorAccess);
 
     const paid_at = dto.paid_at ?? businessDate();
 
@@ -96,7 +96,7 @@ export class PaymentsService {
         await this.enrollments_service.enroll(
           dto.group_id,
           { student_id: dto.student_id, joined_at: paid_at },
-          access.education_id,
+          { education_id: access.education_id, is_owner: true } as ActorAccess,
           manager,
         );
       }

@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentAccess } from '../../access/decorators/current_access.decorator';
-import { RequirePermissions } from '../../access/decorators/require_permissions.decorator';
+import { ANY_PERMISSIONS_KEY, RequireAnyPermission, RequirePermissions } from '../../access/decorators/require_permissions.decorator';
 import { PermissionsGuard } from '../../access/guards/permissions.guard';
 import { AuditService } from '../../audit/services/audit.service';
 import { BEARER_AUTH_NAME } from '../../common/constants';
@@ -53,7 +53,7 @@ export class StudentsController {
   ) {}
 
   @Get()
-  @RequirePermissions('students.view')
+  @RequireAnyPermission('students.view', 'students.view_own')
   @ApiOperation({
     summary: 'Oquvchilar',
     description:
@@ -63,22 +63,22 @@ export class StudentsController {
   })
   @ApiPaginatedResponse(StudentResponseDto)
   findAll(@Query() query: ListStudentsDto, @CurrentAccess() access: ActorAccess) {
-    return this.students_service.findAll(query, access.education_id, {
+    return this.students_service.findAll(query, access, {
       with_balance: access.is_owner || access.permissions.has('payments.view'),
     });
   }
 
   @Get(':id')
-  @RequirePermissions('students.view')
+  @RequireAnyPermission('students.view', 'students.view_own')
   @ApiOperation({ summary: 'Oquvchini ID boyicha olish' })
   @ApiDataResponse(StudentResponseDto)
   @ApiErrorResponses([404, 'Student not found'])
   async findOne(@Param('id', ParseUUIDPipe) id: string, @CurrentAccess() access: ActorAccess) {
-    return { success: true, data: await this.students_service.findOne(id, access.education_id) };
+    return { success: true, data: await this.students_service.findOne(id, access) };
   }
 
   @Get(':id/enrollments')
-  @RequirePermissions('students.view')
+  @RequireAnyPermission('students.view', 'students.view_own')
   @ApiOperation({
     summary: 'Oquvchining guruhlari tarixi',
     description: 'Barcha davrlar — chiqib ketganlari ham, yangisi birinchi.',
@@ -91,7 +91,7 @@ export class StudentsController {
   ) {
     return {
       success: true,
-      data: await this.enrollments_service.findForStudent(id, access.education_id),
+      data: await this.enrollments_service.findForStudent(id, access),
     };
   }
 
@@ -113,7 +113,7 @@ export class StudentsController {
 
     return {
       success: true,
-      data: await this.students_service.findOne(student.id, access.education_id),
+      data: await this.students_service.findOne(student.id, { education_id: access.education_id, is_owner: true } as ActorAccess),
     };
   }
 
