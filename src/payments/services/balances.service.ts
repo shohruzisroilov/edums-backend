@@ -31,7 +31,7 @@ const BALANCES_CTE = `
   paid AS (
     SELECT sp.student_id, sp.group_id, SUM(sp.amount) AS paid
     FROM student_payments sp
-    WHERE sp.education_id = $1
+    WHERE sp.education_id = $1 AND sp.deleted_at IS NULL
     GROUP BY sp.student_id, sp.group_id
   ),
   balances AS (

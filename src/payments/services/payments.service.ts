@@ -126,7 +126,7 @@ export class PaymentsService {
 
   async remove(id: string, education_id: string): Promise<StudentPaymentEntity> {
     const payment = await this.findEntity(id, education_id);
-    await this.payment_repository.delete({ id: payment.id });
+    await this.payment_repository.softDelete({ id: payment.id });
 
     return payment;
   }

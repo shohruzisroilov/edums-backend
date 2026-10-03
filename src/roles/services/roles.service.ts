@@ -152,6 +152,7 @@ export class RolesService {
           'students.view_own',
           'attendance.view_own',
           'attendance.mark_own',
+          'reports.view_own',
         ],
       },
       {

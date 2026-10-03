@@ -47,7 +47,9 @@ export class ReportsService {
   ) {}
 
   /** The education's front page: one request, everything counted in SQL. */
-  async getDashboard(education_id: string): Promise<DashboardDto> {
+  async getDashboard(access: ActorAccess): Promise<DashboardDto> {
+    const { education_id } = access;
+    const isOwner = access.is_owner || access.permissions?.has('reports.view');
     const today = businessDate();
     const month = businessMonth();
     const months = lastMonths(CHART_MONTHS, month);
@@ -71,22 +73,27 @@ export class ReportsService {
     ] = await Promise.all([
       q<{ active: string; joined: string; left: string }>(
         `SELECT
-           (SELECT COUNT(*) FROM students WHERE education_id = $1 AND status = 'active') AS active,
-           (SELECT COUNT(DISTINCT student_id) FROM group_students
-             WHERE education_id = $1 AND joined_at BETWEEN $2 AND $3) AS joined,
-           (SELECT COUNT(DISTINCT student_id) FROM group_students
-             WHERE education_id = $1 AND left_at BETWEEN $2 AND $3) AS left`,
+           (SELECT COUNT(*) FROM students s WHERE s.education_id = $1 AND s.status = 'active'
+            ${!isOwner ? `AND EXISTS (SELECT 1 FROM group_students gs JOIN groups g ON g.id = gs.group_id WHERE gs.student_id = s.id AND g.teacher_id = '${access.user_id}')` : ''}) AS active,
+           (SELECT COUNT(DISTINCT gs.student_id) FROM group_students gs
+             ${!isOwner ? `JOIN groups g ON g.id = gs.group_id` : ''}
+             WHERE gs.education_id = $1 AND gs.joined_at BETWEEN $2 AND $3
+             ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}) AS joined,
+           (SELECT COUNT(DISTINCT gs.student_id) FROM group_students gs
+             ${!isOwner ? `JOIN groups g ON g.id = gs.group_id` : ''}
+             WHERE gs.education_id = $1 AND gs.left_at BETWEEN $2 AND $3
+             ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}) AS left`,
         [education_id, from, to],
       ),
       q<{ active: string }>(
-        `SELECT COUNT(*) AS active FROM groups WHERE education_id = $1 AND status = 'active'`,
+        `SELECT COUNT(*) AS active FROM groups WHERE education_id = $1 AND status = 'active' ${!isOwner ? `AND teacher_id = '${access.user_id}'` : ''}`,
         [education_id],
       ),
-      q<{ status: string; count: string }>(
+      isOwner ? q<{ status: string; count: string }>(
         `SELECT status, COUNT(*) AS count FROM leads WHERE education_id = $1 GROUP BY status`,
         [education_id],
-      ),
-      q<{ count: string }>(
+      ) : Promise.resolve([]),
+      isOwner ? q<{ count: string }>(
         // created_at is a zoneless timestamp in the session's zone: made a
         // timestamptz first, or AT TIME ZONE would read it as Tashkent time.
         `SELECT COUNT(*) AS count FROM leads
@@ -94,31 +101,33 @@ export class ReportsService {
            AND CAST(CAST(created_at AS timestamptz) AT TIME ZONE 'Asia/Tashkent' AS date)
              BETWEEN $2 AND $3`,
         [education_id, from, to],
-      ),
-      q<{ month: string; amount: string }>(
+      ) : Promise.resolve([{ count: '0' }]),
+      isOwner ? q<{ month: string; amount: string }>(
         `SELECT to_char(paid_at, 'YYYY-MM') AS month, SUM(amount) AS amount
          FROM student_payments
-         WHERE education_id = $1 AND paid_at >= $2
+         WHERE education_id = $1 AND paid_at >= $2 AND deleted_at IS NULL
          GROUP BY 1`,
         [education_id, monthStart(months[0])],
-      ),
-      this.balances_service.getTotalDebt(education_id),
+      ) : Promise.resolve([]),
+      isOwner ? this.balances_service.getTotalDebt(education_id) : Promise.resolve({ debt: 0, debtors: 0 }),
       q<{ status: string; count: string }>(
-        `SELECT status, COUNT(*) AS count FROM attendance
-         WHERE education_id = $1 AND date BETWEEN $2 AND $3
-         GROUP BY status`,
+        `SELECT a.status, COUNT(*) AS count FROM attendance a
+         ${!isOwner ? 'JOIN groups g ON g.id = a.group_id' : ''}
+         WHERE a.education_id = $1 AND a.date BETWEEN $2 AND $3
+         ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}
+         GROUP BY a.status`,
         [education_id, addDays(today, -(ATTENDANCE_DAYS - 1)), today],
       ),
-      this.groups_service.findSchedule({}, { education_id, is_owner: true } as ActorAccess),
-      q<{ month: string; amount: string }>(
+      this.groups_service.findSchedule({}, access),
+      isOwner ? q<{ month: string; amount: string }>(
         `SELECT to_char(spent_at, 'YYYY-MM') AS month, SUM(amount) AS amount
          FROM expenses
          WHERE education_id = $1 AND spent_at >= $2
          GROUP BY 1`,
         [education_id, monthStart(months[0])],
-      ),
+      ) : Promise.resolve([]),
       // Owners are left out of staff: the first step is adding someone else.
-      q<Record<keyof DashboardSetupDto, string>>(
+      isOwner ? q<Record<keyof DashboardSetupDto, string>>(
         `SELECT
            (SELECT COUNT(*) FROM branches WHERE education_id = $1) AS branches,
            (SELECT COUNT(*) FROM rooms WHERE education_id = $1) AS rooms,
@@ -131,11 +140,14 @@ export class ReportsService {
                )) AS staff,
            (SELECT COUNT(*) FROM groups WHERE education_id = $1) AS groups,
            (SELECT COUNT(*) FROM students WHERE education_id = $1) AS students,
-           (SELECT COUNT(*) FROM student_payments WHERE education_id = $1) AS payments`,
+           (SELECT COUNT(*) FROM student_payments WHERE education_id = $1 AND deleted_at IS NULL) AS payments`,
         [education_id],
-      ),
+      ) : Promise.resolve([{ branches: '0', rooms: '0', courses: '0', staff: '0', groups: '0', students: '0', payments: '0' }]),
       q<{ group_id: string }>(
-        `SELECT DISTINCT group_id FROM attendance WHERE education_id = $1 AND date = $2`,
+        `SELECT DISTINCT a.group_id FROM attendance a
+         ${!isOwner ? 'JOIN groups g ON g.id = a.group_id' : ''}
+         WHERE a.education_id = $1 AND a.date = $2
+         ${!isOwner ? `AND g.teacher_id = '${access.user_id}'` : ''}`,
         [education_id, today],
       ),
     ]);
