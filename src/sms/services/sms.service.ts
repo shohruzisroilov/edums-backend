@@ -109,6 +109,18 @@ export class SmsService {
     try {
       if (settings.driver === 'devsms') {
         await this.sendDevSmsOtp(settings, phone_number, TEST_CODE, 1);
+      } else if (settings.driver === 'eskiz') {
+        const templateMessage = settings.template.replace('{code}', TEST_CODE);
+        try {
+          await this.deliver(settings, phone_number, templateMessage);
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          if (msg.includes('Для теста можно использовать') || msg.includes('Bu Eskiz dan test')) {
+            await this.deliver(settings, phone_number, 'Bu Eskiz dan test');
+          } else {
+            throw error;
+          }
+        }
       } else {
         await this.deliver(settings, phone_number, settings.template.replace('{code}', TEST_CODE));
       }
@@ -183,11 +195,19 @@ export class SmsService {
   ): Promise<boolean> {
     try {
       const response = await this.postToDevSms(token, { phone, type: 'device', message });
-      if (!response.ok) return false;
+      if (!response.ok) {
+        const errText = await response.text();
+        this.logger.warn(`DevSMS device send HTTP ${response.status}: ${errText}`);
+        return false;
+      }
 
-      const payload = (await response.json()) as { success?: boolean };
+      const payload = (await response.json()) as { success?: boolean; error?: string };
+      if (!payload.success) {
+        this.logger.warn(`DevSMS device send failed: ${payload.error || JSON.stringify(payload)}`);
+      }
       return payload.success === true;
-    } catch {
+    } catch (err) {
+      this.logger.warn(`DevSMS device send error: ${err instanceof Error ? err.message : String(err)}`);
       return false;
     }
   }
@@ -216,7 +236,7 @@ export class SmsService {
   }
 
   private postToDevSms(token: string, body: Record<string, unknown>): Promise<Response> {
-    return fetch(`${DEVSMS_API}/send_sms.php`, {
+    return fetch(`${DEVSMS_API}/sms/send`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
