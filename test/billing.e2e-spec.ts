@@ -51,7 +51,7 @@ describe('Monthly and yearly tariffs', () => {
     const listed = expectStatus(await app.api.get('/tariffs/public'), 200).data;
     const standart = listed.find((tariff: { name: string }) => tariff.name === 'Standart');
     assert.equal(standart.yearly_discount_percent, 15);
-    assert.equal(standart.yearly_price, 3978000);
+    assert.equal(standart.yearly_price, 6018000);
 
     expectStatus(
       await app.api.patch(

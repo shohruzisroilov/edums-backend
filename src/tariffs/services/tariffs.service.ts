@@ -25,7 +25,7 @@ export class TariffsService implements OnApplicationBootstrap {
         this.tariff_repository.create({
           name: "Boshlang'ich",
           description: "Kichik o'quv markazlari uchun: 100 tagacha o'quvchi",
-          price: 190000,
+          price: 290000,
           duration_days: 30,
           max_students: 100,
           yearly_discount_percent: 15,
@@ -35,7 +35,7 @@ export class TariffsService implements OnApplicationBootstrap {
         this.tariff_repository.create({
           name: 'Standart',
           description: "O'rta hajmdagi o'quv markazlari uchun: 300 tagacha o'quvchi",
-          price: 390000,
+          price: 590000,
           duration_days: 30,
           max_students: 300,
           yearly_discount_percent: 15,
@@ -45,7 +45,7 @@ export class TariffsService implements OnApplicationBootstrap {
         this.tariff_repository.create({
           name: 'Pro',
           description: "Yirik va ko'p filialli markazlar uchun: cheksiz o'quvchilar va filiallar",
-          price: 690000,
+          price: 990000,
           duration_days: 30,
           max_students: null,
           yearly_discount_percent: 15,
