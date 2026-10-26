@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository } from 'typeorm';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { businessDate } from '../../common/utils/dates';
 import { GroupsService } from '../../groups/services/groups.service';
@@ -63,9 +63,22 @@ export class PaymentsService {
       .select('COALESCE(SUM(payment.amount), 0)', 'sum')
       .getRawOne<{ sum: string }>();
 
+    const order = resolveOrder(query, 'DESC');
+    switch (query.sort_by) {
+      case 'amount':
+        qb.orderBy('payment.amount', order).addOrderBy('payment.paid_at', 'DESC');
+        break;
+      case 'created_at':
+        qb.orderBy('payment.created_at', order);
+        break;
+      case 'paid_at':
+      case 'date':
+      default:
+        qb.orderBy('payment.paid_at', order).addOrderBy('payment.created_at', order);
+        break;
+    }
+
     const [payments, count] = await qb
-      .orderBy('payment.paid_at', 'DESC')
-      .addOrderBy('payment.created_at', 'DESC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();

@@ -8,7 +8,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { Brackets, DataSource, EntityManager, In, IsNull, Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
@@ -85,9 +85,30 @@ export class StudentsService {
       );
     }
 
+    const order = resolveOrder(query, 'ASC');
+    switch (query.sort_by) {
+      case 'first_name':
+        qb.orderBy('student.first_name', order).addOrderBy('student.last_name', order);
+        break;
+      case 'name':
+      case 'last_name':
+        qb.orderBy('student.last_name', order).addOrderBy('student.first_name', order);
+        break;
+      case 'created_at':
+        qb.orderBy('student.created_at', order);
+        break;
+      case 'status':
+        qb.orderBy('student.status', order).addOrderBy('student.last_name', 'ASC');
+        break;
+      case 'birth_date':
+        qb.orderBy('student.birth_date', order, 'NULLS LAST');
+        break;
+      default:
+        qb.orderBy('student.last_name', 'ASC').addOrderBy('student.first_name', 'ASC');
+        break;
+    }
+
     const [students, count] = await qb
-      .orderBy('student.last_name', 'ASC')
-      .addOrderBy('student.first_name', 'ASC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();

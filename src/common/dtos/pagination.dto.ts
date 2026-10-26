@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class PaginationDto {
   @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 200 })
@@ -17,6 +17,32 @@ export class PaginationDto {
   @IsInt()
   @Min(0)
   offset: number = 0;
+
+  @ApiPropertyOptional({ description: 'Saralash maydoni (masalan, name, created_at, amount, status)' })
+  @IsOptional()
+  @IsString()
+  sort_by?: string;
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase() : value))
+  @IsIn(['asc', 'desc'])
+  order?: 'asc' | 'desc';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'] })
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.toLowerCase() : value))
+  @IsIn(['asc', 'desc'])
+  sort_order?: 'asc' | 'desc';
+}
+
+export function resolveOrder(
+  dto: { order?: string; sort_order?: string },
+  defaultOrder: 'ASC' | 'DESC' = 'ASC',
+): 'ASC' | 'DESC' {
+  const value = dto.order ?? dto.sort_order;
+  if (!value) return defaultOrder;
+  return value.toLowerCase() === 'desc' ? 'DESC' : 'ASC';
 }
 
 export interface PaginatedResult<T> {

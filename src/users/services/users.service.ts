@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcrypt';
 import { Brackets, Not, Repository } from 'typeorm';
 import { AccessService } from '../../access/services/access.service';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { RoleEntity } from '../../roles/entities/role.entity';
 import { RolesService } from '../../roles/services/roles.service';
@@ -68,8 +68,26 @@ export class UsersService {
       qb.andWhere('user.is_active = :is_active', { is_active: query.is_active });
     }
 
+    const order = resolveOrder(query, 'DESC');
+    switch (query.sort_by) {
+      case 'first_name':
+        qb.orderBy('user.first_name', order).addOrderBy('user.last_name', order);
+        break;
+      case 'name':
+      case 'last_name':
+        qb.orderBy('user.last_name', order).addOrderBy('user.first_name', order);
+        break;
+      case 'is_active':
+      case 'status':
+        qb.orderBy('user.is_active', order).addOrderBy('user.last_name', 'ASC');
+        break;
+      case 'created_at':
+      default:
+        qb.orderBy('user.created_at', order);
+        break;
+    }
+
     const [data, count] = await qb
-      .orderBy('user.created_at', 'DESC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();

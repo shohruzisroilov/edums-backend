@@ -2,7 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from '@nestjs/common
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Not, Repository } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { RolesService } from '../../roles/services/roles.service';
 import { SubscriptionEntity } from '../../subscriptions/entities/subscription.entity';
 import { SubscriptionsService } from '../../subscriptions/services/subscriptions.service';
@@ -50,8 +50,21 @@ export class EducationsService {
       qb.andWhere('education.status = :status', { status: query.status });
     }
 
+    const order = resolveOrder(query, 'DESC');
+    switch (query.sort_by) {
+      case 'name':
+        qb.orderBy('education.name', order);
+        break;
+      case 'status':
+        qb.orderBy('education.status', order);
+        break;
+      case 'created_at':
+      default:
+        qb.orderBy('education.created_at', order);
+        break;
+    }
+
     const [data, count] = await qb
-      .orderBy('education.created_at', 'DESC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();
