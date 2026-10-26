@@ -44,13 +44,23 @@ export class TariffsService implements OnApplicationBootstrap {
         }),
         this.tariff_repository.create({
           name: 'Pro',
-          description: "Yirik va ko'p filialli markazlar uchun: cheksiz o'quvchilar va filiallar",
+          description: "Yirik va ko'p filialli markazlar uchun: 5000 tagacha o'quvchi",
           price: 990000,
+          duration_days: 30,
+          max_students: 5000,
+          yearly_discount_percent: 15,
+          is_active: true,
+          sort_order: 3,
+        }),
+        this.tariff_repository.create({
+          name: 'Korporativ',
+          description: "5000+ o'quvchisi bor yirik tarmoqli markazlar uchun: cheksiz o'quvchilar va barcha modullar",
+          price: 1890000,
           duration_days: 30,
           max_students: null,
           yearly_discount_percent: 15,
           is_active: true,
-          sort_order: 3,
+          sort_order: 4,
         }),
       ]);
     }
