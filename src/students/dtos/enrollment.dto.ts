@@ -21,6 +21,15 @@ export class EnrollStudentDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   monthly_price?: number;
+
+  @ApiPropertyOptional({
+    example: 240000,
+    description: 'Birinchi oy uchun darsbay mutanosib narx (null bolsa — monthly_price olinadi)',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  first_month_price?: number;
 }
 
 /** Leaving is setting `left_at`; there is no way back — rejoining opens a new stay. */
@@ -40,6 +49,12 @@ export class UpdateEnrollmentDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   monthly_price?: number;
+
+  @ApiPropertyOptional({ example: 240000, nullable: true })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  first_month_price?: number | null;
 }
 
 export class ListEnrollmentsDto {
@@ -96,4 +111,7 @@ export class EnrollmentResponseDto {
 
   @ApiProperty({ example: 400000 })
   monthly_price: number;
+
+  @ApiProperty({ example: null, nullable: true })
+  first_month_price: number | null;
 }

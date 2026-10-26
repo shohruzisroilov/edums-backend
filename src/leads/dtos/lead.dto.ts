@@ -168,6 +168,15 @@ export class ConvertLeadDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   monthly_price?: number;
+
+  @ApiPropertyOptional({
+    example: 240000,
+    description: 'Birinchi oy uchun darsbay mutanosib narx (oy o‘rtasida qo‘shilganda)',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  first_month_price?: number;
 }
 
 class RefDto {

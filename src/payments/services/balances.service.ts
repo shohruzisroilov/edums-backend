@@ -23,11 +23,29 @@ function getBalancesCte(studentFilterParamIndex?: number, isArray = true): strin
   return `
   WITH charges AS (
     SELECT gs.student_id, gs.group_id,
-      SUM(gs.monthly_price * GREATEST(0,
-        (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
-          + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
-        - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
-      )) AS charged,
+      SUM(
+        CASE
+          WHEN GREATEST(0,
+            (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
+              + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
+            - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
+          ) = 0 THEN 0
+          WHEN gs.first_month_price IS NOT NULL THEN
+            gs.first_month_price + (
+              GREATEST(0,
+                (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
+                  + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
+                - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
+              ) - 1
+            ) * gs.monthly_price
+          ELSE
+            gs.monthly_price * GREATEST(0,
+              (DATE_PART('year', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))) * 12
+                + DATE_PART('month', LEAST(COALESCE(gs.left_at, CAST($2 AS date)), CAST($2 AS date))))
+              - (DATE_PART('year', gs.joined_at) * 12 + DATE_PART('month', gs.joined_at)) + 1
+            )
+        END
+      ) AS charged,
       MAX(CASE WHEN gs.left_at IS NULL THEN gs.monthly_price END) AS monthly_price
     FROM group_students gs
     WHERE gs.education_id = $1 ${gsStudentFilter}

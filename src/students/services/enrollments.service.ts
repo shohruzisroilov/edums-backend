@@ -98,6 +98,7 @@ export class EnrollmentsService {
           joined_at: dto.joined_at ?? businessDate(),
           left_at: null,
           monthly_price: dto.monthly_price ?? group.price,
+          first_month_price: dto.first_month_price ?? null,
         }),
       );
     } catch (error) {
@@ -137,6 +138,7 @@ export class EnrollmentsService {
     if (dto.joined_at !== undefined) enrollment.joined_at = dto.joined_at;
     if (dto.left_at !== undefined) enrollment.left_at = dto.left_at;
     if (dto.monthly_price !== undefined) enrollment.monthly_price = dto.monthly_price;
+    if (dto.first_month_price !== undefined) enrollment.first_month_price = dto.first_month_price;
 
     if (enrollment.left_at && enrollment.left_at < enrollment.joined_at) {
       throw new BadRequestException('Chiqish sanasi qoshilgan sanadan oldin bolmasligi kerak');
@@ -146,6 +148,7 @@ export class EnrollmentsService {
       joined_at: enrollment.joined_at,
       left_at: enrollment.left_at,
       monthly_price: enrollment.monthly_price,
+      first_month_price: enrollment.first_month_price,
     });
 
     return toResponse(enrollment);
@@ -170,5 +173,7 @@ function toResponse(enrollment: EnrollmentEntity): EnrollmentResponseDto {
     joined_at: enrollment.joined_at,
     left_at: enrollment.left_at,
     monthly_price: enrollment.monthly_price,
+    first_month_price:
+      enrollment.first_month_price === null ? null : Number(enrollment.first_month_price),
   };
 }

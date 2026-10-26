@@ -55,6 +55,15 @@ export class EnrollmentEntity {
   @Column({ type: 'numeric', precision: 12, scale: 2, transformer: numericTransformer })
   monthly_price: number;
 
+  @Column({
+    type: 'numeric',
+    precision: 12,
+    scale: 2,
+    nullable: true,
+    transformer: numericTransformer,
+  })
+  first_month_price: number | null;
+
   @CreateDateColumn()
   created_at: Date;
 
