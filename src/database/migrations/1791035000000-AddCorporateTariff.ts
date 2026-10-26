@@ -41,9 +41,8 @@ export class AddCorporateTariff1791035000000 implements MigrationInterface {
         4,
         NOW(),
         NOW()
-      WHERE NOT EXISTS (
-        SELECT 1 FROM "tariffs" WHERE "name" = 'Korporativ'
-      );
+      WHERE EXISTS (SELECT 1 FROM "tariffs")
+        AND NOT EXISTS (SELECT 1 FROM "tariffs" WHERE "name" = 'Korporativ');
     `);
   }
 

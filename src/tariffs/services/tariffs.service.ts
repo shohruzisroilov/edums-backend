@@ -63,6 +63,23 @@ export class TariffsService implements OnApplicationBootstrap {
           sort_order: 4,
         }),
       ]);
+    } else {
+      const corporate = await this.tariff_repository.findOne({ where: { name: 'Korporativ' } });
+      if (!corporate) {
+        await this.tariff_repository.save(
+          this.tariff_repository.create({
+            name: 'Korporativ',
+            description:
+              "5000+ o'quvchisi bor yirik tarmoqli markazlar uchun: cheksiz o'quvchilar va barcha modullar",
+            price: 1890000,
+            duration_days: 30,
+            max_students: null,
+            yearly_discount_percent: 15,
+            is_active: true,
+            sort_order: 4,
+          }),
+        );
+      }
     }
   }
 
