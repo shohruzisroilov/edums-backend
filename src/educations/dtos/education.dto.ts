@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsOptional,
@@ -58,3 +59,13 @@ export class ListEducationsDto extends PaginationDto {
  * Owner role is attached automatically, so neither is part of the body.
  */
 export class CreateEducationOwnerDto extends OmitType(UserProfileDto, ['avatar_id'] as const) {}
+
+export class UpdateEducationOwnerDto extends PartialType(
+  OmitType(UserProfileDto, ['avatar_id', 'password'] as const),
+  NULL_IS_A_VALUE,
+) {
+  @ApiPropertyOptional({ description: 'false — foydalanuvchi tizimga kira olmaydi' })
+  @IsOptional()
+  @IsBoolean()
+  is_active?: boolean;
+}

@@ -16,6 +16,7 @@ import {
   CreateEducationOwnerDto,
   ListEducationsDto,
   UpdateEducationDto,
+  UpdateEducationOwnerDto,
 } from '../dtos/education.dto';
 import { purgeEducationData } from '../utils/purge-education.util';
 
@@ -158,6 +159,22 @@ export class EducationsService {
     await this.findOne(id);
 
     return this.users_service.resetOwnerPassword(id, user_id, password);
+  }
+
+  async updateOwner(
+    id: string,
+    user_id: string,
+    dto: UpdateEducationOwnerDto,
+  ): Promise<UserEntity> {
+    await this.findOne(id);
+
+    return this.users_service.updateOwner(id, user_id, dto);
+  }
+
+  async deleteOwner(id: string, user_id: string): Promise<UserEntity> {
+    await this.findOne(id);
+
+    return this.users_service.deleteOwner(id, user_id);
   }
 
   private async assertPhoneIsFree(phone_number: string, exclude_id?: string): Promise<void> {

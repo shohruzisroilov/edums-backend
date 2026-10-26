@@ -23,6 +23,10 @@ const SALT_ROUNDS = 10;
 /** What an account may change about itself through /auth/me. */
 export type OwnProfileChanges = Partial<Pick<UserEntity, 'first_name' | 'last_name' | 'avatar_id'>>;
 
+export type UpdateEducationOwnerInput = Partial<
+  Pick<UserEntity, 'first_name' | 'last_name' | 'phone_number' | 'is_active'>
+>;
+
 @Injectable()
 export class UsersService {
   constructor(
@@ -239,6 +243,53 @@ export class UsersService {
     });
 
     return this.findOne(user_id, education_id);
+  }
+
+  async updateOwner(
+    education_id: string,
+    user_id: string,
+    dto: UpdateEducationOwnerInput,
+  ): Promise<UserEntity> {
+    const user = await this.findOne(user_id, education_id);
+
+    if (!AccessService.hasOwnerRole(user.roles)) {
+      throw new NotFoundException(`Owner with id ${user_id} not found`);
+    }
+
+    const next_active = dto.is_active ?? user.is_active;
+
+    if (dto.phone_number && dto.phone_number !== user.phone_number) {
+      await this.assertPhoneIsFree(dto.phone_number, user_id);
+    }
+
+    // Losing the last active owner would leave the education with nobody who
+    // can hand the Owner role to anyone again.
+    if (user.is_active && !next_active) {
+      await this.assertAnotherActiveOwner(user);
+    }
+
+    if (dto.first_name !== undefined) user.first_name = dto.first_name;
+    if (dto.last_name !== undefined) user.last_name = dto.last_name;
+    if (dto.phone_number !== undefined) user.phone_number = dto.phone_number;
+    user.is_active = next_active;
+
+    await this.user_repository.save(user);
+
+    return this.findOne(user_id, education_id);
+  }
+
+  async deleteOwner(education_id: string, user_id: string): Promise<UserEntity> {
+    const user = await this.findOne(user_id, education_id);
+
+    if (!AccessService.hasOwnerRole(user.roles)) {
+      throw new NotFoundException(`Owner with id ${user_id} not found`);
+    }
+
+    await this.assertAnotherActiveOwner(user);
+
+    await this.user_repository.softRemove(user);
+
+    return user;
   }
 
   /* ── The account itself (/auth) ────────────────────────────────────────── */

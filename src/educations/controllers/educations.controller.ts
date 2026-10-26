@@ -33,6 +33,7 @@ import {
   CreateEducationDto,
   ListEducationsDto,
   UpdateEducationDto,
+  UpdateEducationOwnerDto,
 } from '../dtos/education.dto';
 
 @ApiTags('Educations (Super Admin)')
@@ -152,5 +153,47 @@ export class EducationsController {
       success: true,
       data: await this.educations_service.resetOwnerPassword(id, user_id, dto.password),
     };
+  }
+
+  @Patch(':id/owners/:user_id')
+  @ApiOperation({
+    summary: 'Owner maʼlumotlarini tahrirlash',
+    description: 'Faqat Owner rolidagi foydalanuvchilar uchun.',
+  })
+  @ApiDataResponse(UserEntity, { description: 'Owner yangilandi' })
+  @ApiErrorResponses(
+    [400, 'Validatsiya xatosi'],
+    [403, 'Markazda kamida bitta faol owner qolishi kerak'],
+    [404, 'Education yoki owner topilmadi'],
+    [409, 'Bu telefon raqami band'],
+  )
+  async updateOwner(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('user_id', ParseUUIDPipe) user_id: string,
+    @Body() dto: UpdateEducationOwnerDto,
+  ) {
+    return {
+      success: true,
+      data: await this.educations_service.updateOwner(id, user_id, dto),
+    };
+  }
+
+  @Delete(':id/owners/:user_id')
+  @ApiOperation({
+    summary: 'Ownerni ochirish',
+    description: 'Faqat Owner rolidagi foydalanuvchilar uchun. Kamida bitta faol owner qolishi shart.',
+  })
+  @ApiDataResponse(MessageResponseDto, { description: 'Owner ochirildi' })
+  @ApiErrorResponses(
+    [403, 'Markazda kamida bitta faol owner qolishi kerak'],
+    [404, 'Education yoki owner topilmadi'],
+  )
+  async deleteOwner(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('user_id', ParseUUIDPipe) user_id: string,
+  ) {
+    await this.educations_service.deleteOwner(id, user_id);
+
+    return { success: true, message: 'Owner deleted' };
   }
 }
