@@ -187,7 +187,11 @@ export class LeadsService {
       if (dto.group_id) {
         await this.enrollments_service.enroll(
           dto.group_id,
-          { student_id: student.id, monthly_price: dto.monthly_price },
+          {
+            student_id: student.id,
+            monthly_price: dto.monthly_price,
+            first_month_price: dto.first_month_price,
+          },
           access,
           manager,
         );
