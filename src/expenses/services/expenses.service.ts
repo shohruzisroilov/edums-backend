@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BranchEntity } from '../../branches/entities/branch.entity';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { businessDate } from '../../common/utils/dates';
 import { CreateExpenseDto, ExpenseResponseDto, ListExpensesDto } from '../dtos/expense.dto';
@@ -40,9 +40,28 @@ export class ExpensesService {
       .select('COALESCE(SUM(expense.amount), 0)', 'sum')
       .getRawOne<{ sum: string }>();
 
+    const order = resolveOrder(query, 'DESC');
+    switch (query.sort_by) {
+      case 'amount':
+        qb.orderBy('expense.amount', order).addOrderBy('expense.spent_at', 'DESC');
+        break;
+      case 'title':
+        qb.orderBy('expense.title', order).addOrderBy('expense.spent_at', 'DESC');
+        break;
+      case 'category':
+        qb.orderBy('expense.category', order).addOrderBy('expense.spent_at', 'DESC');
+        break;
+      case 'created_at':
+        qb.orderBy('expense.created_at', order);
+        break;
+      case 'spent_at':
+      case 'date':
+      default:
+        qb.orderBy('expense.spent_at', order).addOrderBy('expense.created_at', order);
+        break;
+    }
+
     const [expenses, count] = await qb
-      .orderBy('expense.spent_at', 'DESC')
-      .addOrderBy('expense.created_at', 'DESC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();

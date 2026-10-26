@@ -9,7 +9,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, Repository, SelectQueryBuilder } from 'typeorm';
 import { AccessService } from '../../access/services/access.service';
 import { BranchEntity } from '../../branches/entities/branch.entity';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { ActorAccess } from '../../common/types/auth.types';
 import { CourseEntity } from '../../courses/entities/course.entity';
 import { EnrollmentsService } from '../../students/services/enrollments.service';
@@ -54,8 +54,22 @@ export class LeadsService {
     if (query.branch_id) qb.andWhere('lead.branch_id = :branch_id', { branch_id: query.branch_id });
     if (query.course_id) qb.andWhere('lead.course_id = :course_id', { course_id: query.course_id });
 
+    const order = resolveOrder(query, 'DESC');
+    switch (query.sort_by) {
+      case 'name':
+      case 'first_name':
+        qb.orderBy('lead.first_name', order).addOrderBy('lead.last_name', order);
+        break;
+      case 'status':
+        qb.orderBy('lead.status', order).addOrderBy('lead.created_at', 'DESC');
+        break;
+      case 'created_at':
+      default:
+        qb.orderBy('lead.created_at', order);
+        break;
+    }
+
     const [leads, count] = await qb
-      .orderBy('lead.created_at', 'DESC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();

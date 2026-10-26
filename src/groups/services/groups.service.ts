@@ -7,7 +7,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { BranchesService } from '../../branches/services/branches.service';
-import { PaginatedResult, paginated } from '../../common/dtos/pagination.dto';
+import { PaginatedResult, paginated, resolveOrder } from '../../common/dtos/pagination.dto';
 import { businessDate } from '../../common/utils/dates';
 import { isForeignKeyViolation } from '../../common/utils/db_errors';
 import { ActorAccess } from '../../common/types/auth.types';
@@ -51,10 +51,36 @@ export class GroupsService {
     }
     if (query.status) qb.andWhere('grp.status = :status', { status: query.status });
 
+    const order = resolveOrder(query, 'ASC');
+    switch (query.sort_by) {
+      case 'name':
+        qb.orderBy('grp.name', order);
+        break;
+      case 'status':
+        qb.orderBy('grp.status', order).addOrderBy('grp.name', 'ASC');
+        break;
+      case 'lesson_start':
+        qb.orderBy('grp.lesson_start', order).addOrderBy('grp.name', 'ASC');
+        break;
+      case 'price':
+        qb.orderBy('grp.price', order).addOrderBy('grp.name', 'ASC');
+        break;
+      case 'start_date':
+        qb.orderBy('grp.start_date', order, 'NULLS LAST');
+        break;
+      case 'course':
+        qb.orderBy('course.name', order).addOrderBy('grp.name', 'ASC');
+        break;
+      case 'created_at':
+        qb.orderBy('grp.created_at', order);
+        break;
+      default:
+        // Active before finished, then alphabetically.
+        qb.orderBy('grp.status', 'ASC').addOrderBy('grp.name', 'ASC');
+        break;
+    }
+
     const [groups, count] = await qb
-      // Active before finished, then alphabetically.
-      .orderBy('grp.status', 'ASC')
-      .addOrderBy('grp.name', 'ASC')
       .take(query.limit)
       .skip(query.offset)
       .getManyAndCount();
