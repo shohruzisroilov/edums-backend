@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { isUzbekMobile } from '../../common/constants';
 import { SmsSettingsService } from '../../sms/services/sms_settings.service';
 import { decryptSecret } from '../../sms/utils/secret_box';
 import { TelegramUserEntity } from '../entities/telegram_user.entity';
@@ -15,6 +14,43 @@ import { TelegramUserEntity } from '../entities/telegram_user.entity';
 const TELEGRAM_API = 'https://api.telegram.org';
 const REQUEST_TIMEOUT_MS = 15_000;
 const POLLING_TIMEOUT_SECONDS = 20;
+
+export interface TelegramFromUser {
+  id: number;
+  is_bot?: boolean;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+
+export interface TelegramContact {
+  phone_number: string;
+  first_name?: string;
+  last_name?: string;
+  user_id?: number;
+}
+
+export interface TelegramChat {
+  id: number;
+  type?: string;
+  first_name?: string;
+  last_name?: string;
+  username?: string;
+}
+
+export interface TelegramMessage {
+  message_id: number;
+  chat?: TelegramChat;
+  from?: TelegramFromUser;
+  date?: number;
+  text?: string;
+  contact?: TelegramContact;
+}
+
+export interface TelegramUpdate {
+  update_id: number;
+  message?: TelegramMessage;
+}
 
 @Injectable()
 export class TelegramService implements OnModuleInit, OnModuleDestroy {
@@ -31,8 +67,9 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit(): Promise<void> {
     // Start background polling after service initialization
-    this.startPolling().catch((err) => {
-      this.logger.warn(`Telegram polling startup error: ${err.message}`);
+    this.startPolling().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`Telegram polling startup error: ${msg}`);
     });
   }
 
@@ -67,8 +104,9 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
 
     this.is_polling = true;
     this.abort_controller = new AbortController();
-    this.pollLoop().catch((err) => {
-      this.logger.error(`Telegram polling loop failed: ${err.message}`);
+    this.pollLoop().catch((err: unknown) => {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.error(`Telegram polling loop failed: ${msg}`);
     });
   }
 
@@ -213,7 +251,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   /**
    * Handle incoming updates from webhook or polling.
    */
-  async handleUpdate(update: any): Promise<void> {
+  async handleUpdate(update: TelegramUpdate): Promise<void> {
     if (!update || !update.message) {
       return;
     }
@@ -261,7 +299,11 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async handleStartCommand(chatId: number, fromUser: any, text: string): Promise<void> {
+  private async handleStartCommand(
+    chatId: number,
+    fromUser?: TelegramFromUser,
+    _text?: string,
+  ): Promise<void> {
     const existing = await this.telegram_user_repository.findOne({
       where: { chat_id: String(chatId) },
     });
@@ -333,7 +375,11 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     await this.sendToChat(chatId, text);
   }
 
-  private async handleContactReceived(chatId: number, contact: any, fromUser: any): Promise<void> {
+  private async handleContactReceived(
+    chatId: number,
+    contact: TelegramContact,
+    fromUser?: TelegramFromUser,
+  ): Promise<void> {
     let phone = contact.phone_number || '';
     if (!phone) return;
 
@@ -413,7 +459,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
 
         const data = (await res.json()) as {
           ok: boolean;
-          result?: Array<{ update_id: number; message?: any }>;
+          result?: TelegramUpdate[];
         };
 
         if (data.ok && Array.isArray(data.result)) {
@@ -421,13 +467,14 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
             this.last_update_id = Math.max(this.last_update_id, update.update_id);
             try {
               await this.handleUpdate(update);
-            } catch (err) {
-              this.logger.error(`Error processing update ${update.update_id}: ${err}`);
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : String(err);
+              this.logger.error(`Error processing update ${update.update_id}: ${msg}`);
             }
           }
         }
-      } catch (err: any) {
-        if (err.name === 'AbortError') {
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') {
           break;
         }
         // Wait before retry on network error

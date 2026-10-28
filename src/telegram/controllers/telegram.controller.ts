@@ -10,13 +10,9 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { BEARER_AUTH_NAME } from '../../common/constants';
-import {
-  ApiAuthErrors,
-  ApiDataResponse,
-  ApiErrorResponses,
-} from '../../common/decorators/api_response.decorator';
+import { ApiAuthErrors, ApiErrorResponses } from '../../common/decorators/api_response.decorator';
 import { SuperAdminAuthGuard } from '../../super_admin/guards/super_admin_auth.guard';
-import { TelegramService } from '../services/telegram.service';
+import { TelegramService, type TelegramUpdate } from '../services/telegram.service';
 
 @ApiTags('Telegram')
 @Controller('telegram')
@@ -50,7 +46,7 @@ export class TelegramController {
   @Post('webhook')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Telegram webhook orqali yangilanishlarni qabul qilish' })
-  async webhook(@Body() update: any) {
+  async webhook(@Body() update: TelegramUpdate) {
     await this.telegram_service.handleUpdate(update);
     return { ok: true };
   }
