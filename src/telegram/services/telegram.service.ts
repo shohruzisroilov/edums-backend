@@ -328,7 +328,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     const welcomeText =
       `Assalomu alaykum, <b>${name}</b>!\n\n` +
       `<b>EDUMS ta'lim tizimining rasmiy botiga xush kelibsiz.</b>\n\n` +
-      `Platformadan kirish kodlari, davomat va to‘lov bildirishnomalarini Telegram orqali mutlaqo <b>bepul</b> qabul qilish uchun quyidagi tugma orqali telefon raqamingizni tasdiqlang:`;
+      `Platformadan kirish kodlari, davomat va to‘lov bildirishnomalarini Telegram orqali qabul qilish uchun quyidagi tugma orqali telefon raqamingizni tasdiqlang:`;
 
     await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
       method: 'POST',
@@ -341,7 +341,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
           keyboard: [
             [
               {
-                text: '📱 Telefon raqamni ulash',
+                text: 'Telefon raqamni ulash',
                 request_contact: true,
               },
             ],
@@ -369,7 +369,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (user) {
       text += `Holat: <b>Ulangan</b> (${user.phone_number})`;
     } else {
-      text += `Holat: <b>Ulanmagan</b>. Bog‘lanish uchun «📱 Telefon raqamni ulash» tugmasini bosing.`;
+      text += `Holat: <b>Ulanmagan</b>. Bog‘lanish uchun «Telefon raqamni ulash» tugmasini bosing.`;
     }
 
     await this.sendToChat(chatId, text);
@@ -413,7 +413,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (!token) return;
 
     const successMessage =
-      `✅ <b>Raqamingiz muvaffaqiyatli bog‘landi!</b>\n\n` +
+      `<b>Raqamingiz muvaffaqiyatli bog‘landi!</b>\n\n` +
       `Bog‘langan raqam: <b>${phone}</b>\n\n` +
       `Endi EDUMS tizimidagi tasdiqlash kodlari va o‘quv markaz xabarlari sizga Telegram orqali ham yetkaziladi.`;
 
