@@ -57,6 +57,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramService.name);
   private is_polling = false;
   private abort_controller: AbortController | null = null;
+  private retry_timeout: NodeJS.Timeout | null = null;
   private last_update_id = 0;
 
   constructor(
@@ -82,6 +83,10 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
    */
   stopPolling(): void {
     this.is_polling = false;
+    if (this.retry_timeout) {
+      clearTimeout(this.retry_timeout);
+      this.retry_timeout = null;
+    }
     if (this.abort_controller) {
       this.abort_controller.abort();
       this.abort_controller = null;
@@ -96,18 +101,47 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
+    if (this.retry_timeout) {
+      clearTimeout(this.retry_timeout);
+      this.retry_timeout = null;
+    }
+
     const token = await this.getToken();
     if (!token) {
       this.logger.log('Telegram bot tokeni hali kiritilmagan. Polling kutilmoqda.');
+      // Token kiritilmagan bo'lsa, har 30 soniyada tekshirib turamiz
+      this.retry_timeout = setTimeout(() => {
+        this.startPolling().catch(() => {});
+      }, 30_000);
       return;
     }
 
+    // Webhook ilgari sozlangan bo'lsa, deleteWebhook qilinmasa getUpdates 409 xato beradi
+    await this.deleteWebhookSafe(token);
+
     this.is_polling = true;
     this.abort_controller = new AbortController();
+    this.logger.log('Telegram bot long-polling muvaffaqiyatli ishga tushirildi.');
     this.pollLoop().catch((err: unknown) => {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`Telegram polling loop failed: ${msg}`);
     });
+  }
+
+  private async deleteWebhookSafe(token: string): Promise<void> {
+    try {
+      const res = await fetch(
+        `${TELEGRAM_API}/bot${token}/deleteWebhook?drop_pending_updates=false`,
+        { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) },
+      );
+      if (res.ok) {
+        this.logger.log('Telegram webhook ochirildi va long-polling ga otildi.');
+      }
+    } catch (e) {
+      this.logger.warn(
+        `Telegram deleteWebhook tekshiruvi: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   /**
@@ -328,7 +362,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     const welcomeText =
       `Assalomu alaykum, <b>${name}</b>!\n\n` +
       `<b>EDUMS ta'lim tizimining rasmiy botiga xush kelibsiz.</b>\n\n` +
-      `Platformadan kirish kodlari, davomat va to‘lov bildirishnomalarini Telegram orqali mutlaqo <b>bepul</b> qabul qilish uchun quyidagi tugma orqali telefon raqamingizni tasdiqlang:`;
+      `Platformadan kirish kodlari, davomat va to‘lov bildirishnomalarini Telegram orqali qabul qilish uchun quyidagi tugma orqali telefon raqamingizni tasdiqlang:`;
 
     await fetch(`${TELEGRAM_API}/bot${token}/sendMessage`, {
       method: 'POST',
@@ -341,7 +375,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
           keyboard: [
             [
               {
-                text: '📱 Telefon raqamni ulash',
+                text: 'Telefon raqamni ulash',
                 request_contact: true,
               },
             ],
@@ -369,7 +403,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (user) {
       text += `Holat: <b>Ulangan</b> (${user.phone_number})`;
     } else {
-      text += `Holat: <b>Ulanmagan</b>. Bog‘lanish uchun «📱 Telefon raqamni ulash» tugmasini bosing.`;
+      text += `Holat: <b>Ulanmagan</b>. Bog‘lanish uchun «Telefon raqamni ulash» tugmasini bosing.`;
     }
 
     await this.sendToChat(chatId, text);
@@ -413,7 +447,7 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
     if (!token) return;
 
     const successMessage =
-      `✅ <b>Raqamingiz muvaffaqiyatli bog‘landi!</b>\n\n` +
+      `<b>Raqamingiz muvaffaqiyatli bog‘landi!</b>\n\n` +
       `Bog‘langan raqam: <b>${phone}</b>\n\n` +
       `Endi EDUMS tizimidagi tasdiqlash kodlari va o‘quv markaz xabarlari sizga Telegram orqali ham yetkaziladi.`;
 
@@ -452,7 +486,12 @@ export class TelegramService implements OnModuleInit, OnModuleDestroy {
         });
 
         if (!res.ok) {
-          this.logger.warn(`Telegram getUpdates HTTP ${res.status}`);
+          const errorBody = await res.text().catch(() => '');
+          this.logger.warn(`Telegram getUpdates HTTP ${res.status}: ${errorBody}`);
+          if (res.status === 409) {
+            // Webhook mojarosi bo'lsa, deleteWebhook qilib qayta urinib ko'ramiz
+            await this.deleteWebhookSafe(token);
+          }
           await new Promise((r) => setTimeout(r, 4000));
           continue;
         }

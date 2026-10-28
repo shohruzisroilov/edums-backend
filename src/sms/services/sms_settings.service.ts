@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { isProduction } from '../../config/env.config';
+import { TelegramService } from '../../telegram/services/telegram.service';
 import { SmsSettingsDto, UpdateSmsSettingsDto } from '../dtos/sms_settings.dto';
 import {
   notificationTemplates,
@@ -14,9 +15,13 @@ const DEFAULT_TEMPLATE = 'EDUMS: tasdiqlash kodi {code}';
 
 @Injectable()
 export class SmsSettingsService {
+  private readonly logger = new Logger(SmsSettingsService.name);
+
   constructor(
     @InjectRepository(SmsSettingsEntity)
     private readonly settings_repository: Repository<SmsSettingsEntity>,
+    @Inject(forwardRef(() => TelegramService))
+    private readonly telegram_service: TelegramService,
   ) {}
 
   /**
@@ -86,7 +91,18 @@ export class SmsSettingsService {
       throw new BadRequestException('DevSMS rejimi uchun API token kerak');
     }
 
-    return toView(await this.settings_repository.save(settings));
+    const saved = await this.settings_repository.save(settings);
+
+    // Agar Telegram token kiritilgan bo'lsa yoki holati o'zgargan bo'lsa, pollingni qayta ishga tushiramiz
+    if (dto.telegram_bot_token !== undefined || dto.telegram_enabled !== undefined) {
+      this.telegram_service?.reload?.().catch((err) => {
+        this.logger.warn(
+          `Telegram polling reload failed: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      });
+    }
+
+    return toView(saved);
   }
 
   async verifyTelegramToken(token: string): Promise<{ username?: string; first_name?: string }> {

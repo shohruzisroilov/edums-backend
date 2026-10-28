@@ -98,7 +98,7 @@ export class SmsService {
         );
       }
 
-      const text = `🔑 <b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\nUshbu kodni hech kimga bermang.`;
+      const text = `<b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\nUshbu kodni hech kimga bermang.`;
       const delivered = await this.telegram_service.sendToPhone(phone_number, text);
       if (!delivered) {
         throw new ServiceUnavailableException(
@@ -125,7 +125,7 @@ export class SmsService {
         const isLinked = await this.telegram_service.isPhoneLinked(phone_number);
         if (isLinked) {
           const text =
-            `🔑 <b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\n` +
+            `<b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\n` +
             `(SMS yetkazishda uzilish bo'lgani sababli kod Telegram bot orqali yetkazildi)`;
           const delivered = await this.telegram_service.sendToPhone(phone_number, text);
           if (delivered) {
