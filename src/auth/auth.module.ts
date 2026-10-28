@@ -8,6 +8,7 @@ import { RolesModule } from '../roles/roles.module';
 import { SmsModule } from '../sms/sms.module';
 import { SubscriptionsModule } from '../subscriptions/subscriptions.module';
 import { SuperAdminEntity } from '../super_admin/entities/super_admin.entity';
+import { TelegramModule } from '../telegram/telegram.module';
 import { UserEntity } from '../users/entities/user.entity';
 import { UsersModule } from '../users/users.module';
 import { AuthController } from './controllers/auth.controller';
@@ -24,6 +25,7 @@ import { SmsCodesService } from './services/sms_codes.service';
     RolesModule,
     SubscriptionsModule,
     SmsModule,
+    TelegramModule,
     LoginAttemptsModule,
     BranchesModule,
     CoursesModule,

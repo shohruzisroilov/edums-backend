@@ -181,7 +181,8 @@ export class EducationsController {
   @Delete(':id/owners/:user_id')
   @ApiOperation({
     summary: 'Ownerni ochirish',
-    description: 'Faqat Owner rolidagi foydalanuvchilar uchun. Kamida bitta faol owner qolishi shart.',
+    description:
+      'Faqat Owner rolidagi foydalanuvchilar uchun. Kamida bitta faol owner qolishi shart.',
   })
   @ApiDataResponse(MessageResponseDto, { description: 'Owner ochirildi' })
   @ApiErrorResponses(

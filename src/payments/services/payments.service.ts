@@ -78,10 +78,7 @@ export class PaymentsService {
         break;
     }
 
-    const [payments, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [payments, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     return { ...paginated(payments.map(toResponse), count, query), sum: Number(sum_row.sum) };
   }

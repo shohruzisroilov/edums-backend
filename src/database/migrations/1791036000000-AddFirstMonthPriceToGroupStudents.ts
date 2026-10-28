@@ -1,8 +1,6 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
-export class AddFirstMonthPriceToGroupStudents1791036000000
-  implements MigrationInterface
-{
+export class AddFirstMonthPriceToGroupStudents1791036000000 implements MigrationInterface {
   name = 'AddFirstMonthPriceToGroupStudents1791036000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
@@ -12,8 +10,6 @@ export class AddFirstMonthPriceToGroupStudents1791036000000
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(
-      `ALTER TABLE "group_students" DROP COLUMN "first_month_price"`,
-    );
+    await queryRunner.query(`ALTER TABLE "group_students" DROP COLUMN "first_month_price"`);
   }
 }

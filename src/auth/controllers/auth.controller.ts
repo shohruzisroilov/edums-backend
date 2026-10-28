@@ -65,7 +65,7 @@ export class AuthController {
   @Post('register/send-code')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Royxatdan otish: SMS kod yuborish',
+    summary: 'Royxatdan otish: SMS yoki Telegram orqali kod yuborish',
     description:
       'Raqam hali royxatdan otmagan bolishi kerak. Kod 5 daqiqa amal qiladi; ' +
       'qayta yuborish — 60 soniyadan keyin, soatiga 5 martagacha.',
@@ -75,10 +75,10 @@ export class AuthController {
     [400, 'Validatsiya xatosi'],
     [409, 'Raqam band'],
     [429, 'Kod yaqinda yuborilgan yoki so`rovlar ko`payib ketdi'],
-    [503, 'SMS yuborib bolmadi'],
+    [503, 'Kod yuborib bolmadi'],
   )
   sendCode(@Body() dto: SendRegistrationCodeDto, @Ip() ip: string): Promise<SendCodeResponseDto> {
-    return this.registration_service.sendCode(dto.phone_number, ip);
+    return this.registration_service.sendCode(dto.phone_number, ip, dto.channel);
   }
 
   @Post('register')
@@ -99,7 +99,7 @@ export class AuthController {
   @Post('password/send-code')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'Parolni unutdim: SMS kod yuborish',
+    summary: 'Parolni unutdim: SMS yoki Telegram orqali kod yuborish',
     description:
       'Kod login telefoniga yuboriladi. Kod 5 daqiqa amal qiladi; qayta yuborish — ' +
       '60 soniyadan keyin, soatiga 5 martagacha (royxatdan otish kodlari bilan birga).',
@@ -110,13 +110,13 @@ export class AuthController {
     [403, 'Hisob faol emas'],
     [404, 'Bu raqam bilan hisob topilmadi'],
     [429, 'Kod yaqinda yuborilgan yoki so`rovlar ko`payib ketdi'],
-    [503, 'SMS yuborib bolmadi'],
+    [503, 'Kod yuborib bolmadi'],
   )
   sendPasswordResetCode(
     @Body() dto: SendPasswordResetCodeDto,
     @Ip() ip: string,
   ): Promise<SendCodeResponseDto> {
-    return this.password_reset_service.sendCode(dto.phone_number, ip);
+    return this.password_reset_service.sendCode(dto.phone_number, ip, dto.channel);
   }
 
   @Post('password/reset')

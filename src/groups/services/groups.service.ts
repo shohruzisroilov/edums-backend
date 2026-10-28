@@ -80,10 +80,7 @@ export class GroupsService {
         break;
     }
 
-    const [groups, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [groups, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     return paginated(await this.withCounts(groups), count, query);
   }

@@ -69,10 +69,7 @@ export class LeadsService {
         break;
     }
 
-    const [leads, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [leads, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     return paginated(leads.map(toResponse), count, query);
   }

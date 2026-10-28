@@ -18,7 +18,7 @@ const SALT_ROUNDS = 10;
 
 /**
  * Self-service sign-up from the landing page: the phone number is proved by
- * an SMS code, then a new education is opened with its Owner role, its first
+ * an SMS/Telegram code, then a new education is opened with its Owner role, its first
  * user, its first branch and the free trial — all in one transaction.
  *
  * One phone number, one trial: the number becomes the owner's login, and
@@ -42,10 +42,14 @@ export class RegistrationService {
     private readonly auth_service: AuthService,
   ) {}
 
-  async sendCode(phone_number: string, ip?: string): Promise<SendCodeResponseDto> {
+  async sendCode(
+    phone_number: string,
+    ip?: string,
+    channel: 'sms' | 'telegram' = 'sms',
+  ): Promise<SendCodeResponseDto> {
     await this.assertPhoneIsFree(phone_number);
 
-    return this.sms_codes_service.send(phone_number, 'register', ip);
+    return this.sms_codes_service.send(phone_number, 'register', ip, channel);
   }
 
   async register(dto: RegisterDto): Promise<LoginResponseDto> {

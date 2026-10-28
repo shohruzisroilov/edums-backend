@@ -64,10 +64,7 @@ export class EducationsService {
         break;
     }
 
-    const [data, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [data, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     const statuses = await this.subscriptions_service.getStatuses(data.map((row) => row.id));
     for (const education of data) {

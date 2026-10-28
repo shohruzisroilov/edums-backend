@@ -4,6 +4,7 @@ import { createHash, randomInt, timingSafeEqual } from 'crypto';
 import { IsNull, LessThan, MoreThan, Repository } from 'typeorm';
 import { SlidingWindowLimiter } from '../../common/utils/rate_limiter';
 import { SmsService } from '../../sms/services/sms.service';
+import { TelegramService } from '../../telegram/services/telegram.service';
 import { SendCodeResponseDto } from '../dtos/auth.dto';
 import { SmsCodeEntity, SmsCodePurpose } from '../entities/sms_code.entity';
 
@@ -17,14 +18,14 @@ function hashCode(code: string): string {
 }
 
 /**
- * One-time SMS codes that prove a phone belongs to whoever is typing it —
+ * One-time codes (SMS or Telegram) that prove a phone belongs to whoever is typing it —
  * for signing up and for resetting a forgotten password.
  */
 @Injectable()
 export class SmsCodesService {
-  /** Max 5 SMS code requests per 10 minutes from a single IP across all phones */
+  /** Max 5 code requests per 10 minutes from a single IP across all phones */
   private readonly per_ip_short = new SlidingWindowLimiter(5, 10 * 60 * 1000);
-  /** Max 15 SMS code requests per hour from a single IP across all phones */
+  /** Max 15 code requests per hour from a single IP across all phones */
   private readonly per_ip_hour = new SlidingWindowLimiter(15, 60 * 60 * 1000);
   /** Concurrency mutex: simultaneous requests for the same phone cannot race */
   private readonly in_flight = new Set<string>();
@@ -33,18 +34,20 @@ export class SmsCodesService {
     @InjectRepository(SmsCodeEntity)
     private readonly code_repository: Repository<SmsCodeEntity>,
     private readonly sms_service: SmsService,
+    private readonly telegram_service: TelegramService,
   ) {}
 
   async send(
     phone_number: string,
     purpose: SmsCodePurpose,
     ip?: string,
+    channel: 'sms' | 'telegram' = 'sms',
   ): Promise<SendCodeResponseDto> {
     // The test number sends no SMS, so there is nothing to throttle.
     const fixed_code = await this.sms_service.fixedCodeFor(phone_number);
 
     if (this.in_flight.has(phone_number)) {
-      throw new HttpException('SMS yuborilmoqda, iltimos kuting', HttpStatus.TOO_MANY_REQUESTS);
+      throw new HttpException('Kod yuborilmoqda, iltimos kuting', HttpStatus.TOO_MANY_REQUESTS);
     }
 
     // Claimed before the first await below: checking and claiming with an
@@ -57,7 +60,7 @@ export class SmsCodesService {
           const hour_ok = this.per_ip_hour.take(ip);
           if (!short_ok || !hour_ok) {
             throw new HttpException(
-              'Ushbu qurilmadan juda kop SMS sorovi yuborildi — birozdan keyin qayta urinib koring',
+              'Ushbu qurilmadan juda kop sorov yuborildi — birozdan keyin qayta urinib koring',
               HttpStatus.TOO_MANY_REQUESTS,
             );
           }
@@ -77,9 +80,10 @@ export class SmsCodesService {
         }),
       );
 
+      let usedChannel: 'sms' | 'telegram' = channel;
       if (!fixed_code) {
         try {
-          await this.sms_service.sendCode(phone_number, code, purpose);
+          usedChannel = await this.sms_service.sendCode(phone_number, code, purpose, channel);
         } catch (error) {
           // A code that never left must not count towards the resend wait
           // and the hourly limit, or the user is blocked for nothing.
@@ -88,11 +92,19 @@ export class SmsCodesService {
         }
       }
 
+      const [botInfo, isLinked] = await Promise.all([
+        this.telegram_service.getBotInfo(),
+        this.telegram_service.isPhoneLinked(phone_number),
+      ]);
+
       return {
         success: true,
         expires_in: CODE_TTL_SECONDS,
         resend_in: fixed_code ? 0 : RESEND_AFTER_SECONDS,
         code_length: code.length,
+        channel: usedChannel,
+        is_telegram_linked: isLinked,
+        bot_username: botInfo.username,
       };
     } finally {
       this.in_flight.delete(phone_number);

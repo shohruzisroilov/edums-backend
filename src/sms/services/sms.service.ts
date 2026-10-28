@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
@@ -7,6 +9,7 @@ import {
 import type { SmsCodePurpose } from '../../auth/entities/sms_code.entity';
 import { isUzbekMobile } from '../../common/constants';
 import { isProduction } from '../../config/env.config';
+import { TelegramService } from '../../telegram/services/telegram.service';
 import { SmsSettingsEntity } from '../entities/sms_settings.entity';
 import { decryptSecret } from '../utils/secret_box';
 import { SmsSettingsService } from './sms_settings.service';
@@ -44,7 +47,11 @@ export class SmsService {
   /** Which credentials the cached token belongs to; a change forces a new login. */
   private eskiz_token_owner: string | null = null;
 
-  constructor(private readonly settings_service: SmsSettingsService) {}
+  constructor(
+    private readonly settings_service: SmsSettingsService,
+    @Inject(forwardRef(() => TelegramService))
+    private readonly telegram_service: TelegramService,
+  ) {}
 
   /**
    * In console mode, or for the designated test phone, returns the fixed code '0000'.
@@ -67,22 +74,67 @@ export class SmsService {
   }
 
   /** `phone_number` in the +998XXXXXXXXX form used everywhere else. */
-  async sendCode(phone_number: string, code: string, purpose?: SmsCodePurpose): Promise<void> {
+  async sendCode(
+    phone_number: string,
+    code: string,
+    purpose?: SmsCodePurpose,
+    channel: 'sms' | 'telegram' = 'sms',
+  ): Promise<'sms' | 'telegram'> {
     if (!isUzbekMobile(phone_number)) {
       throw new BadRequestException("SMS faqat O'zbekiston mobil raqamlariga yuborilishi mumkin");
     }
 
     const settings = await this.settings_service.get();
 
+    // 1. Agar foydalanuvchi Telegram kanalini tanlagan bo'lsa:
+    if (channel === 'telegram') {
+      const isLinked = await this.telegram_service.isPhoneLinked(phone_number);
+      if (!isLinked) {
+        const botName = settings.telegram_bot_username
+          ? `@${settings.telegram_bot_username}`
+          : 'botimiz';
+        throw new BadRequestException(
+          `Telefon raqamingiz Telegram botga hali ulanmagan. Iltimos, avval ${botName} ga kirib /start bosing va telefon raqamingizni tasdiqlang.`,
+        );
+      }
+
+      const text = `🔑 <b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\nUshbu kodni hech kimga bermang.`;
+      const delivered = await this.telegram_service.sendToPhone(phone_number, text);
+      if (!delivered) {
+        throw new ServiceUnavailableException(
+          'Telegram bot orqali kod yuborib bo‘lmadi, iltimos SMS orqali urinib ko‘ring',
+        );
+      }
+      return 'telegram';
+    }
+
+    // 2. Standart SMS yuborish (DevSMS yoki Eskiz)
     try {
       if (settings.driver === 'devsms') {
         const templateType = purpose === 'password_reset' ? 2 : purpose === 'register' ? 3 : 1;
         await this.sendDevSmsOtp(settings, phone_number, code, templateType);
-        return;
+        return 'sms';
       }
 
       await this.deliver(settings, phone_number, settings.template.replace('{code}', code));
+      return 'sms';
     } catch (error) {
+      // 3. Agar SMS xizmati ishlamay qolsa (masalan balans tugaganida yoki uzilish bo'lsa)
+      // va raqam Telegram botga ulangan bo'lsa, zaxiradan Telegram orqali jo'natamiz!
+      if (settings.telegram_enabled) {
+        const isLinked = await this.telegram_service.isPhoneLinked(phone_number);
+        if (isLinked) {
+          const text =
+            `🔑 <b>EDUMS tasdiqlash kodi:</b> <code>${code}</code>\n\n` +
+            `(SMS yetkazishda uzilish bo'lgani sababli kod Telegram bot orqali yetkazildi)`;
+          const delivered = await this.telegram_service.sendToPhone(phone_number, text);
+          if (delivered) {
+            this.logger.log(`SMS failed, fallback to Telegram delivered code to ${phone_number}`);
+            return 'telegram';
+          }
+        }
+      }
+
       this.logger.error(
         `SMS to ${phone_number} failed`,
         error instanceof Error ? error.stack : String(error),
@@ -96,7 +148,48 @@ export class SmsService {
    * reason, so the caller can record why a message did not go out.
    */
   async sendMessage(phone_number: string, message: string): Promise<void> {
-    await this.deliver(await this.settings_service.get(), phone_number, message);
+    const settings = await this.settings_service.get();
+
+    // 1. Agar Telegram bot yoqilgan bo'lsa va Telegram birinchi yoki faqat Telegram tanlangan bo'lsa:
+    if (
+      settings.telegram_enabled &&
+      (settings.notification_channel === 'telegram_first' ||
+        settings.notification_channel === 'telegram_only')
+    ) {
+      const isLinked = await this.telegram_service.isPhoneLinked(phone_number);
+      if (isLinked) {
+        const sent = await this.telegram_service.sendToPhone(phone_number, message);
+        if (sent) {
+          return;
+        }
+      }
+
+      if (settings.notification_channel === 'telegram_only') {
+        throw new Error(
+          'Foydalanuvchi Telegram botga ulanmagan va "Faqat Telegram" rejimi tanlangan',
+        );
+      }
+    }
+
+    // 2. Aks holda SMS orqali jo'natish:
+    try {
+      await this.deliver(settings, phone_number, message);
+    } catch (smsError) {
+      // 3. SMS xatolik bersa (masalan balans 0 bo'lsa), Telegram zaxira sifatida ishlatiladi:
+      if (settings.telegram_enabled) {
+        const isLinked = await this.telegram_service.isPhoneLinked(phone_number);
+        if (isLinked) {
+          const sent = await this.telegram_service.sendToPhone(phone_number, message);
+          if (sent) {
+            this.logger.log(
+              `SMS notification failed, fallback to Telegram delivered message for ${phone_number}`,
+            );
+            return;
+          }
+        }
+      }
+      throw smsError;
+    }
   }
 
   /**
@@ -207,7 +300,9 @@ export class SmsService {
       }
       return payload.success === true;
     } catch (err) {
-      this.logger.warn(`DevSMS device send error: ${err instanceof Error ? err.message : String(err)}`);
+      this.logger.warn(
+        `DevSMS device send error: ${err instanceof Error ? err.message : String(err)}`,
+      );
       return false;
     }
   }

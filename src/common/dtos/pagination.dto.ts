@@ -18,7 +18,9 @@ export class PaginationDto {
   @Min(0)
   offset: number = 0;
 
-  @ApiPropertyOptional({ description: 'Saralash maydoni (masalan, name, created_at, amount, status)' })
+  @ApiPropertyOptional({
+    description: 'Saralash maydoni (masalan, name, created_at, amount, status)',
+  })
   @IsOptional()
   @IsString()
   sort_by?: string;
