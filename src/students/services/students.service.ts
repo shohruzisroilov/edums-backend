@@ -108,10 +108,7 @@ export class StudentsService {
         break;
     }
 
-    const [students, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [students, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     const ids = students.map((student) => student.id);
     const [groups, balances] = await Promise.all([

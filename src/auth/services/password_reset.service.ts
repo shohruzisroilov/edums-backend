@@ -7,7 +7,7 @@ import { AuthService } from './auth.service';
 import { SmsCodesService } from './sms_codes.service';
 
 /**
- * "Forgot password": the SMS code to the login phone stands in for the old
+ * "Forgot password": the SMS/Telegram code to the login phone stands in for the old
  * password. Only for education users — the super admin is seeded from .env
  * and has no SMS path.
  *
@@ -23,10 +23,14 @@ export class PasswordResetService {
     private readonly auth_service: AuthService,
   ) {}
 
-  async sendCode(phone_number: string, ip?: string): Promise<SendCodeResponseDto> {
+  async sendCode(
+    phone_number: string,
+    ip?: string,
+    channel: 'sms' | 'telegram' = 'sms',
+  ): Promise<SendCodeResponseDto> {
     await this.findResettable(phone_number);
 
-    return this.sms_codes_service.send(phone_number, 'password_reset', ip);
+    return this.sms_codes_service.send(phone_number, 'password_reset', ip, channel);
   }
 
   /**

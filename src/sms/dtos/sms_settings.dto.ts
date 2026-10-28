@@ -12,7 +12,12 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { UZBEK_MOBILE_PHONE_REGEX } from '../../common/constants';
-import { SMS_DRIVERS, type SmsDriver } from '../entities/sms_settings.entity';
+import {
+  NOTIFICATION_CHANNELS,
+  SMS_DRIVERS,
+  type NotificationChannel,
+  type SmsDriver,
+} from '../entities/sms_settings.entity';
 
 /** What the super admin sees. The password itself never leaves the server. */
 export class SmsSettingsDto {
@@ -36,6 +41,22 @@ export class SmsSettingsDto {
 
   @ApiProperty({ example: '4546' })
   devsms_from: string;
+
+  @ApiProperty({ description: 'Telegram Bot tokeni saqlanganmi' })
+  has_telegram_bot_token: boolean;
+
+  @ApiProperty({ example: 'edums_bot', nullable: true })
+  telegram_bot_username: string | null;
+
+  @ApiProperty({ description: 'Telegram bot xabarlari yoqilganmi' })
+  telegram_enabled: boolean;
+
+  @ApiProperty({
+    enum: NOTIFICATION_CHANNELS,
+    example: 'telegram_first',
+    description: 'Xabarlar yuborish kanali: telegram_first, sms_first, telegram_only, sms_only',
+  })
+  notification_channel: NotificationChannel;
 
   @ApiProperty({ example: 'EDUMS: tasdiqlash kodi {code}' })
   template: string;
@@ -97,6 +118,26 @@ export class UpdateSmsSettingsDto {
   @IsNotEmpty()
   @MaxLength(20)
   devsms_from?: string;
+
+  @ApiPropertyOptional({
+    description: 'Telegram Bot Token (botfather bergan). Bosh qoldirilsa avvalgisi saqlanadi.',
+  })
+  @IsOptional()
+  @IsString()
+  telegram_bot_token?: string;
+
+  @ApiPropertyOptional({ description: 'Telegram bot xizmatini yoqish/ochirish' })
+  @IsOptional()
+  @IsBoolean()
+  telegram_enabled?: boolean;
+
+  @ApiPropertyOptional({
+    enum: NOTIFICATION_CHANNELS,
+    description: 'Xabarlar kanali ustuvorligi',
+  })
+  @IsOptional()
+  @IsIn(NOTIFICATION_CHANNELS)
+  notification_channel?: NotificationChannel;
 
   @ApiPropertyOptional({ example: 'EDUMS: tasdiqlash kodi {code}' })
   @IsOptional()

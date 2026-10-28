@@ -54,7 +54,8 @@ export class TariffsService implements OnApplicationBootstrap {
         }),
         this.tariff_repository.create({
           name: 'Korporativ',
-          description: "5000+ o'quvchisi bor yirik tarmoqli markazlar uchun: cheksiz o'quvchilar va barcha modullar",
+          description:
+            "5000+ o'quvchisi bor yirik tarmoqli markazlar uchun: cheksiz o'quvchilar va barcha modullar",
           price: 1890000,
           duration_days: 30,
           max_students: null,

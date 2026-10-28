@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsIn,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -158,6 +159,11 @@ export class SendRegistrationCodeDto {
     message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
   })
   phone_number: string;
+
+  @ApiPropertyOptional({ enum: ['sms', 'telegram'], default: 'sms' })
+  @IsOptional()
+  @IsIn(['sms', 'telegram'])
+  channel?: 'sms' | 'telegram';
 }
 
 export class SendCodeResponseDto {
@@ -175,6 +181,15 @@ export class SendCodeResponseDto {
     description: 'Kod uzunligi (hozir doim 4)',
   })
   code_length: number;
+
+  @ApiPropertyOptional({ enum: ['sms', 'telegram'], example: 'sms' })
+  channel?: 'sms' | 'telegram';
+
+  @ApiPropertyOptional({ description: 'Raqam Telegram botga ulanganmi' })
+  is_telegram_linked?: boolean;
+
+  @ApiPropertyOptional({ example: 'edums_bot' })
+  bot_username?: string | null;
 }
 
 export class SendPasswordResetCodeDto {
@@ -183,6 +198,11 @@ export class SendPasswordResetCodeDto {
     message: 'phone_number must be a valid Uzbek mobile number (+998XXXXXXXXX)',
   })
   phone_number: string;
+
+  @ApiPropertyOptional({ enum: ['sms', 'telegram'], default: 'sms' })
+  @IsOptional()
+  @IsIn(['sms', 'telegram'])
+  channel?: 'sms' | 'telegram';
 }
 
 export class ResetForgottenPasswordDto {

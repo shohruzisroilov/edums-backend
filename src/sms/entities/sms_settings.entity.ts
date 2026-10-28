@@ -4,6 +4,14 @@ export type SmsDriver = 'eskiz' | 'devsms' | 'console';
 
 export const SMS_DRIVERS: SmsDriver[] = ['eskiz', 'devsms', 'console'];
 
+export type NotificationChannel = 'telegram_first' | 'sms_first' | 'telegram_only' | 'sms_only';
+export const NOTIFICATION_CHANNELS: NotificationChannel[] = [
+  'telegram_first',
+  'sms_first',
+  'telegram_only',
+  'sms_only',
+];
+
 /** The id of the one and only row: the settings are global, not per education. */
 export const SMS_SETTINGS_ID = 1;
 
@@ -28,8 +36,8 @@ export function notificationTemplates(settings: SmsSettingsEntity) {
 }
 
 /**
- * SMS provider settings, edited by the super admin instead of living in .env,
- * so the Eskiz or DevSMS account can be connected or changed without a redeploy.
+ * SMS & Telegram provider settings, edited by the super admin instead of living in .env,
+ * so the Eskiz, DevSMS or Telegram account can be connected or changed without a redeploy.
  *
  * Never sent to the client as is: the password and tokens are stored encrypted and the
  * API exposes only whether one is set (see SmsSettingsDto).
@@ -58,6 +66,19 @@ export class SmsSettingsEntity {
 
   @Column({ type: 'varchar', length: 20, default: '4546' })
   devsms_from: string;
+
+  /** AES-256-GCM, see utils/secret_box.ts. Telegram Bot Token. */
+  @Column({ type: 'text', nullable: true })
+  telegram_bot_token_encrypted: string | null;
+
+  @Column({ type: 'varchar', length: 100, nullable: true })
+  telegram_bot_username: string | null;
+
+  @Column({ type: 'boolean', default: false })
+  telegram_enabled: boolean;
+
+  @Column({ type: 'varchar', length: 20, default: 'telegram_first' })
+  notification_channel: NotificationChannel;
 
   /** Must match a template approved in the provider cabinet; `{code}` is the code. */
   @Column({ type: 'varchar', length: 500 })

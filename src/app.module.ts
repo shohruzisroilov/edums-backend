@@ -28,6 +28,7 @@ import { StudentsModule } from './students/students.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { SuperAdminModule } from './super_admin/super_admin.module';
 import { TariffsModule } from './tariffs/tariffs.module';
+import { TelegramModule } from './telegram/telegram.module';
 import { UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module';
     SubscriptionsModule,
     BillingModule,
     SmsModule,
+    TelegramModule,
     PlatformSettingsModule,
     BranchesModule,
     CoursesModule,

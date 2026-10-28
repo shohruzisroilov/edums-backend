@@ -61,10 +61,7 @@ export class ExpensesService {
         break;
     }
 
-    const [expenses, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [expenses, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     return { ...paginated(expenses.map(toResponse), count, query), sum: Number(sum_row.sum) };
   }

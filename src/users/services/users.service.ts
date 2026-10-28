@@ -87,10 +87,7 @@ export class UsersService {
         break;
     }
 
-    const [data, count] = await qb
-      .take(query.limit)
-      .skip(query.offset)
-      .getManyAndCount();
+    const [data, count] = await qb.take(query.limit).skip(query.offset).getManyAndCount();
 
     return paginated(data, count, query);
   }
